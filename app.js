@@ -7,25 +7,102 @@
 'use strict';
 
 const PASS_THRESHOLD = 0.8;   // % correct needed to clear a lesson
-const STORE_KEY = 'kanaquest.v1';
 const DAY = 24 * 60 * 60 * 1000;
+const PROFILES_KEY = 'kanaquest.profiles';
+const CURRENT_KEY = 'kanaquest.current';
+const LEGACY_KEY = 'kanaquest.v1';   // pre-profiles single store (for migration)
 
 const app = document.getElementById('app');
 const titleEl = document.getElementById('title');
 const backBtn = document.getElementById('backBtn');
 
-/* ---------------- State ---------------- */
+/* ---------------- Profiles (local, per-device) ----------------
+   NOTE: this is NOT secure authentication. Profiles and their
+   (hashed) passwords live in this browser's localStorage, which
+   anyone with the device can read. It exists only so multiple
+   people can share a device, keep separate progress, and switch
+   users — not to protect data. Real accounts need a backend. */
+let currentId = null;
+const progressKey = id => 'kanaquest.v1.' + id;
+
+function loadProfiles() {
+  try { return JSON.parse(localStorage.getItem(PROFILES_KEY)) || []; } catch (e) { return []; }
+}
+function saveProfiles(list) {
+  try { localStorage.setItem(PROFILES_KEY, JSON.stringify(list)); } catch (e) {}
+}
+const getProfile = id => loadProfiles().find(p => p.id === id) || null;
+const nameTaken = name => loadProfiles().some(p => p.name.toLowerCase() === name.trim().toLowerCase());
+
+const randSalt = () => Math.random().toString(36).slice(2) + Date.now().toString(36);
+
+// Lightweight hash so passwords aren't stored in plain text. Still NOT
+// real security (no server, brute-forceable locally) — just basic hygiene.
+async function hashPassword(pw, salt) {
+  const data = salt + ':' + pw;
+  if (window.crypto && crypto.subtle) {
+    try {
+      const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(data));
+      return [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('');
+    } catch (e) { /* fall through to weak hash */ }
+  }
+  let h = 5381;
+  for (let i = 0; i < data.length; i++) h = ((h << 5) + h + data.charCodeAt(i)) >>> 0;
+  return 'x' + h.toString(16);
+}
+
+async function createProfile(name, pw) {
+  const list = loadProfiles();
+  const id = 'p_' + randSalt();
+  const salt = randSalt();
+  const hash = pw ? await hashPassword(pw, salt) : '';
+  list.push({ id, name: name.trim(), salt, hash, createdAt: Date.now() });
+  saveProfiles(list);
+  // Migrate any pre-profiles progress into the very first profile created.
+  if (list.length === 1) {
+    try {
+      const legacy = localStorage.getItem(LEGACY_KEY);
+      if (legacy) localStorage.setItem(progressKey(id), legacy);
+    } catch (e) {}
+  }
+  return id;
+}
+
+async function verifyPassword(profile, pw) {
+  if (!profile.hash) return true;            // profile has no password
+  const h = await hashPassword(pw, profile.salt);
+  return h === profile.hash;
+}
+
+/* ---------------- State (scoped to the active profile) ---------------- */
+let state = { progress: {}, srs: {} };
 function loadState() {
+  if (!currentId) return { progress: {}, srs: {} };
   try {
-    const raw = localStorage.getItem(STORE_KEY);
+    const raw = localStorage.getItem(progressKey(currentId));
     if (raw) return JSON.parse(raw);
   } catch (e) { /* ignore corrupt store */ }
   return { progress: {}, srs: {} };
 }
 function saveState() {
-  try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch (e) {}
+  if (!currentId) return;
+  try { localStorage.setItem(progressKey(currentId), JSON.stringify(state)); } catch (e) {}
 }
-let state = loadState();
+
+function activateProfile(id) {
+  currentId = id;
+  try { localStorage.setItem(CURRENT_KEY, id); } catch (e) {}
+  state = loadState();
+  updateAccountBtn();
+  go('home');
+}
+function logout() {
+  currentId = null;
+  try { localStorage.removeItem(CURRENT_KEY); } catch (e) {}
+  state = { progress: {}, srs: {} };
+  updateAccountBtn();
+  go('login');
+}
 
 // Sound on/off preference (persisted separately from progress).
 let soundOn = true;
@@ -548,6 +625,111 @@ routes.review = function () {
   render();
 };
 
+/* ---------------- Login / profile picker ---------------- */
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+routes.login = function () {
+  setHeader('Japanese Basics 1', false);
+  accountBtn.classList.add('hidden');
+  let mode = loadProfiles().length ? 'list' : 'create';
+  let selected = null;
+
+  function render() {
+    const profiles = loadProfiles();
+
+    if (mode === 'list') {
+      app.innerHTML = `
+        <div class="auth">
+          <h2 class="auth-title">Who's learning?</h2>
+          <p class="auth-note">Pick a profile — each keeps its own progress on this device.</p>
+          <div class="profile-list">
+            ${profiles.map(p => `<button class="profile" data-id="${p.id}">
+                <span class="pf-avatar">👤</span>
+                <span class="pf-name">${escapeHtml(p.name)}</span>
+                ${p.hash ? '<span class="pf-lock">🔒</span>' : ''}
+              </button>`).join('')}
+          </div>
+          <button class="btn ghost" id="newProfile">＋ New profile</button>
+        </div>`;
+      app.querySelectorAll('.profile').forEach(btn => btn.addEventListener('click', () => {
+        const p = getProfile(btn.dataset.id);
+        if (p.hash) { selected = p; mode = 'password'; render(); }
+        else activateProfile(p.id);
+      }));
+      document.getElementById('newProfile').addEventListener('click', () => { mode = 'create'; render(); });
+
+    } else if (mode === 'password') {
+      app.innerHTML = `
+        <div class="auth">
+          <h2 class="auth-title">${escapeHtml(selected.name)}</h2>
+          <p class="auth-note">Enter this profile's password.</p>
+          <form class="auth-form" id="pwForm">
+            <input class="auth-input" id="pw" type="password" placeholder="Password" autocomplete="off" />
+            <div class="auth-error" id="err"></div>
+            <button class="btn primary" type="submit">Log in</button>
+            <button class="btn ghost" type="button" id="back">Back</button>
+          </form>
+        </div>`;
+      document.getElementById('back').addEventListener('click', () => { mode = 'list'; render(); });
+      document.getElementById('pwForm').addEventListener('submit', async e => {
+        e.preventDefault();
+        const ok = await verifyPassword(selected, document.getElementById('pw').value);
+        if (ok) activateProfile(selected.id);
+        else document.getElementById('err').textContent = 'Incorrect password.';
+      });
+
+    } else { // create
+      app.innerHTML = `
+        <div class="auth">
+          <h2 class="auth-title">New profile</h2>
+          <p class="auth-note">Choose a name. A password is optional and only stops casual switching on this device.</p>
+          <form class="auth-form" id="createForm">
+            <input class="auth-input" id="name" placeholder="Username" autocomplete="off" maxlength="24" />
+            <input class="auth-input" id="pw" type="password" placeholder="Password (optional)" autocomplete="off" />
+            <div class="auth-error" id="err"></div>
+            <button class="btn primary" type="submit">Create &amp; start</button>
+            ${profiles.length ? '<button class="btn ghost" type="button" id="back">Back</button>' : ''}
+          </form>
+          <p class="auth-fine">Saved on this device only — this is not a secure account, so don't reuse an important password.</p>
+        </div>`;
+      const back = document.getElementById('back');
+      if (back) back.addEventListener('click', () => { mode = 'list'; render(); });
+      document.getElementById('createForm').addEventListener('submit', async e => {
+        e.preventDefault();
+        const name = document.getElementById('name').value.trim();
+        const pw = document.getElementById('pw').value;
+        const err = document.getElementById('err');
+        if (!name) { err.textContent = 'Please enter a username.'; return; }
+        if (nameTaken(name)) { err.textContent = 'That name is already taken on this device.'; return; }
+        const id = await createProfile(name, pw);
+        activateProfile(id);
+      });
+    }
+  }
+  render();
+};
+
+/* ---------------- Account / log out ---------------- */
+routes.account = function () {
+  const p = getProfile(currentId);
+  setHeader('Account', true);
+  app.innerHTML = `
+    <div class="account">
+      <div class="acc-avatar">👤</div>
+      <div class="acc-name">${p ? escapeHtml(p.name) : ''}</div>
+      <p class="acc-note">Your progress is saved on this device under this profile. Logging out keeps it — it'll be here next time you log in.</p>
+      <div class="actions">
+        <button class="btn primary" id="switchBtn">Log out / switch profile</button>
+        <button class="btn ghost" id="homeBtn">Back to lessons</button>
+      </div>
+      <p class="auth-fine">Local profiles only — not a secure sign-in.</p>
+    </div>`;
+  document.getElementById('switchBtn').addEventListener('click', logout);
+  document.getElementById('homeBtn').addEventListener('click', () => go('home'));
+};
+
 /* ---------------- Install prompt ---------------- */
 let deferredPrompt = null;
 const installBtn = document.getElementById('installBtn');
@@ -579,10 +761,25 @@ soundBtn.addEventListener('click', () => {
   renderSoundBtn();
 });
 
+/* ---------------- Account button ---------------- */
+const accountBtn = document.getElementById('accountBtn');
+function updateAccountBtn() {
+  const p = currentId ? getProfile(currentId) : null;
+  if (p) { accountBtn.classList.remove('hidden'); accountBtn.title = p.name; }
+  else accountBtn.classList.add('hidden');
+}
+accountBtn.addEventListener('click', () => go('account'));
+
 /* ---------------- Service worker ---------------- */
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
 }
 
 /* ---------------- Boot ---------------- */
-go('home');
+updateAccountBtn();
+(function boot() {
+  let id = null;
+  try { id = localStorage.getItem(CURRENT_KEY); } catch (e) {}
+  if (id && getProfile(id)) activateProfile(id);
+  else go('login');
+})();

@@ -194,3 +194,32 @@ main {
   pointer-events: none; z-index: 50; max-width: 90%;
 }
 .toast.show { opacity: 1; }
+
+/* ---------- Auth / profiles ---------- */
+.auth { padding-top: 14px; }
+.auth-title { font-size: 1.5rem; margin: 4px 0 6px; }
+.auth-note { color: var(--muted); margin: 0 0 18px; }
+.profile-list { display: flex; flex-direction: column; gap: 10px; margin-bottom: 16px; }
+.profile {
+  display: flex; align-items: center; gap: 12px;
+  background: var(--card); border: 1px solid var(--line); border-radius: var(--radius);
+  padding: 14px 16px; box-shadow: var(--shadow); cursor: pointer; width: 100%; text-align: left;
+}
+.profile .pf-avatar { font-size: 1.4rem; }
+.profile .pf-name { flex: 1; font-weight: 700; }
+.profile .pf-lock { color: var(--muted); }
+.auth-form { display: flex; flex-direction: column; gap: 12px; }
+.auth-input {
+  border: 2px solid var(--line); border-radius: 14px; padding: 14px 16px;
+  font-size: 1rem; background: var(--card); color: var(--ink); width: 100%;
+}
+.auth-input:focus { outline: none; border-color: var(--brand); }
+.auth-error { color: var(--bad); font-size: .9rem; min-height: 18px; font-weight: 600; }
+.auth-fine { color: var(--muted); font-size: .78rem; margin-top: 16px; line-height: 1.4; }
+
+/* ---------- Account screen ---------- */
+.account { text-align: center; padding-top: 18px; }
+.acc-avatar { font-size: 3.5rem; }
+.acc-name { font-size: 1.4rem; font-weight: 700; margin: 6px 0; }
+.acc-note { color: var(--muted); margin: 8px auto 4px; max-width: 36ch; }
+.account .actions { display: flex; flex-direction: column; gap: 10px; margin: 20px 0 0; }
