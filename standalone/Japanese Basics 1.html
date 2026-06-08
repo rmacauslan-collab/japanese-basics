@@ -179,6 +179,22 @@ main {
   padding: 5px 12px; border-radius: 999px; margin-bottom: 14px;
 }
 
+/* ---------- Build: spell the word ---------- */
+.build-answer {
+  width: 100%; min-height: 56px; display: flex; align-items: center; justify-content: center;
+  font-size: 2.2rem; font-weight: 700; letter-spacing: 2px;
+  background: var(--card); border: 2px dashed var(--line); border-radius: 16px;
+  margin-bottom: 16px; padding: 8px;
+}
+.build-answer.ok  { border-style: solid; border-color: var(--good); color: var(--good); }
+.build-answer.bad { border-style: solid; border-color: var(--bad);  color: var(--bad); }
+.build-tiles { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; margin-bottom: 14px; }
+.build-tile {
+  background: var(--card); border: 2px solid var(--line); border-radius: 14px;
+  min-width: 56px; padding: 14px 16px; font-size: 1.8rem; font-weight: 700; cursor: pointer;
+}
+.build-tile.used { opacity: .25; pointer-events: none; }
+
 /* ---------- Matching round ---------- */
 .match-hint { color: var(--muted); text-align: center; margin: 0 0 16px; font-size: .95rem; }
 .match-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; width: 100%; }
@@ -253,9 +269,9 @@ main {
   <main id="app"></main>
 
   <script>
-const LESSONS = [{"id":"h-a","script":"Hiragana","jlpt":"N5","title":"Vowels (a–o)","cards":[{"kana":"あ","romaji":"a"},{"kana":"い","romaji":"i"},{"kana":"う","romaji":"u"},{"kana":"え","romaji":"e"},{"kana":"お","romaji":"o"}]},{"id":"h-ka","script":"Hiragana","jlpt":"N5","title":"K row (ka–ko)","cards":[{"kana":"か","romaji":"ka"},{"kana":"き","romaji":"ki"},{"kana":"く","romaji":"ku"},{"kana":"け","romaji":"ke"},{"kana":"こ","romaji":"ko"}]},{"id":"h-sa","script":"Hiragana","jlpt":"N5","title":"S row (sa–so)","cards":[{"kana":"さ","romaji":"sa"},{"kana":"し","romaji":"shi"},{"kana":"す","romaji":"su"},{"kana":"せ","romaji":"se"},{"kana":"そ","romaji":"so"}]},{"id":"h-ta","script":"Hiragana","jlpt":"N5","title":"T row (ta–to)","cards":[{"kana":"た","romaji":"ta"},{"kana":"ち","romaji":"chi"},{"kana":"つ","romaji":"tsu"},{"kana":"て","romaji":"te"},{"kana":"と","romaji":"to"}]},{"id":"h-na","script":"Hiragana","jlpt":"N5","title":"N row (na–no)","cards":[{"kana":"な","romaji":"na"},{"kana":"に","romaji":"ni"},{"kana":"ぬ","romaji":"nu"},{"kana":"ね","romaji":"ne"},{"kana":"の","romaji":"no"}]},{"id":"h-ha","script":"Hiragana","jlpt":"N5","title":"H row (ha–ho)","cards":[{"kana":"は","romaji":"ha"},{"kana":"ひ","romaji":"hi"},{"kana":"ふ","romaji":"fu"},{"kana":"へ","romaji":"he"},{"kana":"ほ","romaji":"ho"}]},{"id":"h-ma","script":"Hiragana","jlpt":"N5","title":"M row (ma–mo)","cards":[{"kana":"ま","romaji":"ma"},{"kana":"み","romaji":"mi"},{"kana":"む","romaji":"mu"},{"kana":"め","romaji":"me"},{"kana":"も","romaji":"mo"}]},{"id":"h-ya","script":"Hiragana","jlpt":"N5","title":"Y row (ya–yo)","cards":[{"kana":"や","romaji":"ya"},{"kana":"ゆ","romaji":"yu"},{"kana":"よ","romaji":"yo"}]},{"id":"h-ra","script":"Hiragana","jlpt":"N5","title":"R row (ra–ro)","cards":[{"kana":"ら","romaji":"ra"},{"kana":"り","romaji":"ri"},{"kana":"る","romaji":"ru"},{"kana":"れ","romaji":"re"},{"kana":"ろ","romaji":"ro"}]},{"id":"h-wa","script":"Hiragana","jlpt":"N5","title":"W row + N (wa, wo, n)","cards":[{"kana":"わ","romaji":"wa"},{"kana":"を","romaji":"wo"},{"kana":"ん","romaji":"n"}]},{"id":"k-a","script":"Katakana","jlpt":"N5","title":"Vowels (a–o)","cards":[{"kana":"ア","romaji":"a"},{"kana":"イ","romaji":"i"},{"kana":"ウ","romaji":"u"},{"kana":"エ","romaji":"e"},{"kana":"オ","romaji":"o"}]},{"id":"k-ka","script":"Katakana","jlpt":"N5","title":"K row (ka–ko)","cards":[{"kana":"カ","romaji":"ka"},{"kana":"キ","romaji":"ki"},{"kana":"ク","romaji":"ku"},{"kana":"ケ","romaji":"ke"},{"kana":"コ","romaji":"ko"}]},{"id":"k-sa","script":"Katakana","jlpt":"N5","title":"S row (sa–so)","cards":[{"kana":"サ","romaji":"sa"},{"kana":"シ","romaji":"shi"},{"kana":"ス","romaji":"su"},{"kana":"セ","romaji":"se"},{"kana":"ソ","romaji":"so"}]},{"id":"k-ta","script":"Katakana","jlpt":"N5","title":"T row (ta–to)","cards":[{"kana":"タ","romaji":"ta"},{"kana":"チ","romaji":"chi"},{"kana":"ツ","romaji":"tsu"},{"kana":"テ","romaji":"te"},{"kana":"ト","romaji":"to"}]},{"id":"k-na","script":"Katakana","jlpt":"N5","title":"N row (na–no)","cards":[{"kana":"ナ","romaji":"na"},{"kana":"ニ","romaji":"ni"},{"kana":"ヌ","romaji":"nu"},{"kana":"ネ","romaji":"ne"},{"kana":"ノ","romaji":"no"}]},{"id":"k-ha","script":"Katakana","jlpt":"N5","title":"H row (ha–ho)","cards":[{"kana":"ハ","romaji":"ha"},{"kana":"ヒ","romaji":"hi"},{"kana":"フ","romaji":"fu"},{"kana":"ヘ","romaji":"he"},{"kana":"ホ","romaji":"ho"}]},{"id":"k-ma","script":"Katakana","jlpt":"N5","title":"M row (ma–mo)","cards":[{"kana":"マ","romaji":"ma"},{"kana":"ミ","romaji":"mi"},{"kana":"ム","romaji":"mu"},{"kana":"メ","romaji":"me"},{"kana":"モ","romaji":"mo"}]},{"id":"k-ya","script":"Katakana","jlpt":"N5","title":"Y row (ya–yo)","cards":[{"kana":"ヤ","romaji":"ya"},{"kana":"ユ","romaji":"yu"},{"kana":"ヨ","romaji":"yo"}]},{"id":"k-ra","script":"Katakana","jlpt":"N5","title":"R row (ra–ro)","cards":[{"kana":"ラ","romaji":"ra"},{"kana":"リ","romaji":"ri"},{"kana":"ル","romaji":"ru"},{"kana":"レ","romaji":"re"},{"kana":"ロ","romaji":"ro"}]},{"id":"k-wa","script":"Katakana","jlpt":"N5","title":"W row + N (wa, wo, n)","cards":[{"kana":"ワ","romaji":"wa"},{"kana":"ヲ","romaji":"wo"},{"kana":"ン","romaji":"n"}]},{"id":"hd-g","script":"Hiragana — Dakuten","jlpt":"N5","title":"G row (ga–go)","cards":[{"kana":"が","romaji":"ga"},{"kana":"ぎ","romaji":"gi"},{"kana":"ぐ","romaji":"gu"},{"kana":"げ","romaji":"ge"},{"kana":"ご","romaji":"go"}]},{"id":"hd-z","script":"Hiragana — Dakuten","jlpt":"N5","title":"Z row (za–zo)","cards":[{"kana":"ざ","romaji":"za"},{"kana":"じ","romaji":"ji"},{"kana":"ず","romaji":"zu"},{"kana":"ぜ","romaji":"ze"},{"kana":"ぞ","romaji":"zo"}]},{"id":"hd-d","script":"Hiragana — Dakuten","jlpt":"N5","title":"D row (da–do)","cards":[{"kana":"だ","romaji":"da"},{"kana":"ぢ","romaji":"dji"},{"kana":"づ","romaji":"dzu"},{"kana":"で","romaji":"de"},{"kana":"ど","romaji":"do"}]},{"id":"hd-b","script":"Hiragana — Dakuten","jlpt":"N5","title":"B row (ba–bo)","cards":[{"kana":"ば","romaji":"ba"},{"kana":"び","romaji":"bi"},{"kana":"ぶ","romaji":"bu"},{"kana":"べ","romaji":"be"},{"kana":"ぼ","romaji":"bo"}]},{"id":"hd-p","script":"Hiragana — Dakuten","jlpt":"N5","title":"P row (pa–po)","cards":[{"kana":"ぱ","romaji":"pa"},{"kana":"ぴ","romaji":"pi"},{"kana":"ぷ","romaji":"pu"},{"kana":"ぺ","romaji":"pe"},{"kana":"ぽ","romaji":"po"}]},{"id":"hy-1","script":"Hiragana — Combos","jlpt":"N5","title":"KY · SH","cards":[{"kana":"きゃ","romaji":"kya"},{"kana":"きゅ","romaji":"kyu"},{"kana":"きょ","romaji":"kyo"},{"kana":"しゃ","romaji":"sha"},{"kana":"しゅ","romaji":"shu"},{"kana":"しょ","romaji":"sho"}]},{"id":"hy-2","script":"Hiragana — Combos","jlpt":"N5","title":"CH · NY","cards":[{"kana":"ちゃ","romaji":"cha"},{"kana":"ちゅ","romaji":"chu"},{"kana":"ちょ","romaji":"cho"},{"kana":"にゃ","romaji":"nya"},{"kana":"にゅ","romaji":"nyu"},{"kana":"にょ","romaji":"nyo"}]},{"id":"hy-3","script":"Hiragana — Combos","jlpt":"N5","title":"HY · MY","cards":[{"kana":"ひゃ","romaji":"hya"},{"kana":"ひゅ","romaji":"hyu"},{"kana":"ひょ","romaji":"hyo"},{"kana":"みゃ","romaji":"mya"},{"kana":"みゅ","romaji":"myu"},{"kana":"みょ","romaji":"myo"}]},{"id":"hy-4","script":"Hiragana — Combos","jlpt":"N5","title":"RY · GY","cards":[{"kana":"りゃ","romaji":"rya"},{"kana":"りゅ","romaji":"ryu"},{"kana":"りょ","romaji":"ryo"},{"kana":"ぎゃ","romaji":"gya"},{"kana":"ぎゅ","romaji":"gyu"},{"kana":"ぎょ","romaji":"gyo"}]},{"id":"hy-5","script":"Hiragana — Combos","jlpt":"N5","title":"J · BY · PY","cards":[{"kana":"じゃ","romaji":"ja"},{"kana":"じゅ","romaji":"ju"},{"kana":"じょ","romaji":"jo"},{"kana":"びゃ","romaji":"bya"},{"kana":"びゅ","romaji":"byu"},{"kana":"びょ","romaji":"byo"},{"kana":"ぴゃ","romaji":"pya"},{"kana":"ぴゅ","romaji":"pyu"},{"kana":"ぴょ","romaji":"pyo"}]},{"id":"kd-g","script":"Katakana — Dakuten","jlpt":"N5","title":"G row (ga–go)","cards":[{"kana":"ガ","romaji":"ga"},{"kana":"ギ","romaji":"gi"},{"kana":"グ","romaji":"gu"},{"kana":"ゲ","romaji":"ge"},{"kana":"ゴ","romaji":"go"}]},{"id":"kd-z","script":"Katakana — Dakuten","jlpt":"N5","title":"Z row (za–zo)","cards":[{"kana":"ザ","romaji":"za"},{"kana":"ジ","romaji":"ji"},{"kana":"ズ","romaji":"zu"},{"kana":"ゼ","romaji":"ze"},{"kana":"ゾ","romaji":"zo"}]},{"id":"kd-d","script":"Katakana — Dakuten","jlpt":"N5","title":"D row (da–do)","cards":[{"kana":"ダ","romaji":"da"},{"kana":"ヂ","romaji":"dji"},{"kana":"ヅ","romaji":"dzu"},{"kana":"デ","romaji":"de"},{"kana":"ド","romaji":"do"}]},{"id":"kd-b","script":"Katakana — Dakuten","jlpt":"N5","title":"B row (ba–bo)","cards":[{"kana":"バ","romaji":"ba"},{"kana":"ビ","romaji":"bi"},{"kana":"ブ","romaji":"bu"},{"kana":"ベ","romaji":"be"},{"kana":"ボ","romaji":"bo"}]},{"id":"kd-p","script":"Katakana — Dakuten","jlpt":"N5","title":"P row (pa–po)","cards":[{"kana":"パ","romaji":"pa"},{"kana":"ピ","romaji":"pi"},{"kana":"プ","romaji":"pu"},{"kana":"ペ","romaji":"pe"},{"kana":"ポ","romaji":"po"}]},{"id":"ky-1","script":"Katakana — Combos","jlpt":"N5","title":"KY · SH","cards":[{"kana":"キャ","romaji":"kya"},{"kana":"キュ","romaji":"kyu"},{"kana":"キョ","romaji":"kyo"},{"kana":"シャ","romaji":"sha"},{"kana":"シュ","romaji":"shu"},{"kana":"ショ","romaji":"sho"}]},{"id":"ky-2","script":"Katakana — Combos","jlpt":"N5","title":"CH · NY","cards":[{"kana":"チャ","romaji":"cha"},{"kana":"チュ","romaji":"chu"},{"kana":"チョ","romaji":"cho"},{"kana":"ニャ","romaji":"nya"},{"kana":"ニュ","romaji":"nyu"},{"kana":"ニョ","romaji":"nyo"}]},{"id":"ky-3","script":"Katakana — Combos","jlpt":"N5","title":"HY · MY","cards":[{"kana":"ヒャ","romaji":"hya"},{"kana":"ヒュ","romaji":"hyu"},{"kana":"ヒョ","romaji":"hyo"},{"kana":"ミャ","romaji":"mya"},{"kana":"ミュ","romaji":"myu"},{"kana":"ミョ","romaji":"myo"}]},{"id":"ky-4","script":"Katakana — Combos","jlpt":"N5","title":"RY · GY","cards":[{"kana":"リャ","romaji":"rya"},{"kana":"リュ","romaji":"ryu"},{"kana":"リョ","romaji":"ryo"},{"kana":"ギャ","romaji":"gya"},{"kana":"ギュ","romaji":"gyu"},{"kana":"ギョ","romaji":"gyo"}]},{"id":"ky-5","script":"Katakana — Combos","jlpt":"N5","title":"J · BY · PY","cards":[{"kana":"ジャ","romaji":"ja"},{"kana":"ジュ","romaji":"ju"},{"kana":"ジョ","romaji":"jo"},{"kana":"ビャ","romaji":"bya"},{"kana":"ビュ","romaji":"byu"},{"kana":"ビョ","romaji":"byo"},{"kana":"ピャ","romaji":"pya"},{"kana":"ピュ","romaji":"pyu"},{"kana":"ピョ","romaji":"pyo"}]},{"id":"b-1","title":"Vowels · K · S","script":"Hiragana ↔ Katakana","type":"bridge","jlpt":"N5","cards":[],"pairs":[{"hira":"あ","kata":"ア","romaji":"a"},{"hira":"い","kata":"イ","romaji":"i"},{"hira":"う","kata":"ウ","romaji":"u"},{"hira":"え","kata":"エ","romaji":"e"},{"hira":"お","kata":"オ","romaji":"o"},{"hira":"か","kata":"カ","romaji":"ka"},{"hira":"き","kata":"キ","romaji":"ki"},{"hira":"く","kata":"ク","romaji":"ku"},{"hira":"け","kata":"ケ","romaji":"ke"},{"hira":"こ","kata":"コ","romaji":"ko"},{"hira":"さ","kata":"サ","romaji":"sa"},{"hira":"し","kata":"シ","romaji":"shi"},{"hira":"す","kata":"ス","romaji":"su"},{"hira":"せ","kata":"セ","romaji":"se"},{"hira":"そ","kata":"ソ","romaji":"so"}]},{"id":"b-2","title":"T · N · H","script":"Hiragana ↔ Katakana","type":"bridge","jlpt":"N5","cards":[],"pairs":[{"hira":"た","kata":"タ","romaji":"ta"},{"hira":"ち","kata":"チ","romaji":"chi"},{"hira":"つ","kata":"ツ","romaji":"tsu"},{"hira":"て","kata":"テ","romaji":"te"},{"hira":"と","kata":"ト","romaji":"to"},{"hira":"な","kata":"ナ","romaji":"na"},{"hira":"に","kata":"ニ","romaji":"ni"},{"hira":"ぬ","kata":"ヌ","romaji":"nu"},{"hira":"ね","kata":"ネ","romaji":"ne"},{"hira":"の","kata":"ノ","romaji":"no"},{"hira":"は","kata":"ハ","romaji":"ha"},{"hira":"ひ","kata":"ヒ","romaji":"hi"},{"hira":"ふ","kata":"フ","romaji":"fu"},{"hira":"へ","kata":"ヘ","romaji":"he"},{"hira":"ほ","kata":"ホ","romaji":"ho"}]},{"id":"b-3","title":"M · Y · R · W · N","script":"Hiragana ↔ Katakana","type":"bridge","jlpt":"N5","cards":[],"pairs":[{"hira":"ま","kata":"マ","romaji":"ma"},{"hira":"み","kata":"ミ","romaji":"mi"},{"hira":"む","kata":"ム","romaji":"mu"},{"hira":"め","kata":"メ","romaji":"me"},{"hira":"も","kata":"モ","romaji":"mo"},{"hira":"や","kata":"ヤ","romaji":"ya"},{"hira":"ゆ","kata":"ユ","romaji":"yu"},{"hira":"よ","kata":"ヨ","romaji":"yo"},{"hira":"ら","kata":"ラ","romaji":"ra"},{"hira":"り","kata":"リ","romaji":"ri"},{"hira":"る","kata":"ル","romaji":"ru"},{"hira":"れ","kata":"レ","romaji":"re"},{"hira":"ろ","kata":"ロ","romaji":"ro"},{"hira":"わ","kata":"ワ","romaji":"wa"},{"hira":"を","kata":"ヲ","romaji":"wo"},{"hira":"ん","kata":"ン","romaji":"n"}]},{"id":"w-1","script":"Survival Words","jlpt":"N5","mode":"words","title":"Everyday words","cards":[{"kana":"こんにちは","romaji":"konnichiwa","meaning":"hello"},{"kana":"ありがとう","romaji":"arigatō","meaning":"thank you"},{"kana":"はい","romaji":"hai","meaning":"yes"},{"kana":"いいえ","romaji":"iie","meaning":"no"},{"kana":"すみません","romaji":"sumimasen","meaning":"excuse me / I'm sorry"},{"kana":"おはよう","romaji":"ohayō","meaning":"good morning"},{"kana":"さようなら","romaji":"sayōnara","meaning":"goodbye"},{"kana":"みず","romaji":"mizu","meaning":"water"},{"kana":"たべもの","romaji":"tabemono","meaning":"food"},{"kana":"ともだち","romaji":"tomodachi","meaning":"friend"},{"kana":"なまえ","romaji":"namae","meaning":"name"},{"kana":"えき","romaji":"eki","meaning":"station"},{"kana":"トイレ","romaji":"toire","meaning":"toilet"},{"kana":"いくら","romaji":"ikura","meaning":"how much?"},{"kana":"だいじょうぶ","romaji":"daijōbu","meaning":"it's okay"}]}];
+const LESSONS = [{"id":"h-a","script":"Hiragana","jlpt":"N5","title":"Vowels (a–o)","cards":[{"kana":"あ","romaji":"a"},{"kana":"い","romaji":"i"},{"kana":"う","romaji":"u"},{"kana":"え","romaji":"e"},{"kana":"お","romaji":"o"}]},{"id":"h-ka","script":"Hiragana","jlpt":"N5","title":"K row (ka–ko)","cards":[{"kana":"か","romaji":"ka"},{"kana":"き","romaji":"ki"},{"kana":"く","romaji":"ku"},{"kana":"け","romaji":"ke"},{"kana":"こ","romaji":"ko"}]},{"id":"h-sa","script":"Hiragana","jlpt":"N5","title":"S row (sa–so)","cards":[{"kana":"さ","romaji":"sa"},{"kana":"し","romaji":"shi"},{"kana":"す","romaji":"su"},{"kana":"せ","romaji":"se"},{"kana":"そ","romaji":"so"}]},{"id":"h-ta","script":"Hiragana","jlpt":"N5","title":"T row (ta–to)","cards":[{"kana":"た","romaji":"ta"},{"kana":"ち","romaji":"chi"},{"kana":"つ","romaji":"tsu"},{"kana":"て","romaji":"te"},{"kana":"と","romaji":"to"}]},{"id":"h-na","script":"Hiragana","jlpt":"N5","title":"N row (na–no)","cards":[{"kana":"な","romaji":"na"},{"kana":"に","romaji":"ni"},{"kana":"ぬ","romaji":"nu"},{"kana":"ね","romaji":"ne"},{"kana":"の","romaji":"no"}]},{"id":"h-ha","script":"Hiragana","jlpt":"N5","title":"H row (ha–ho)","cards":[{"kana":"は","romaji":"ha"},{"kana":"ひ","romaji":"hi"},{"kana":"ふ","romaji":"fu"},{"kana":"へ","romaji":"he"},{"kana":"ほ","romaji":"ho"}]},{"id":"h-ma","script":"Hiragana","jlpt":"N5","title":"M row (ma–mo)","cards":[{"kana":"ま","romaji":"ma"},{"kana":"み","romaji":"mi"},{"kana":"む","romaji":"mu"},{"kana":"め","romaji":"me"},{"kana":"も","romaji":"mo"}]},{"id":"h-ya","script":"Hiragana","jlpt":"N5","title":"Y row (ya–yo)","cards":[{"kana":"や","romaji":"ya"},{"kana":"ゆ","romaji":"yu"},{"kana":"よ","romaji":"yo"}]},{"id":"h-ra","script":"Hiragana","jlpt":"N5","title":"R row (ra–ro)","cards":[{"kana":"ら","romaji":"ra"},{"kana":"り","romaji":"ri"},{"kana":"る","romaji":"ru"},{"kana":"れ","romaji":"re"},{"kana":"ろ","romaji":"ro"}]},{"id":"h-wa","script":"Hiragana","jlpt":"N5","title":"W row + N (wa, wo, n)","cards":[{"kana":"わ","romaji":"wa"},{"kana":"を","romaji":"wo"},{"kana":"ん","romaji":"n"}]},{"id":"k-a","script":"Katakana","jlpt":"N5","title":"Vowels (a–o)","cards":[{"kana":"ア","romaji":"a"},{"kana":"イ","romaji":"i"},{"kana":"ウ","romaji":"u"},{"kana":"エ","romaji":"e"},{"kana":"オ","romaji":"o"}]},{"id":"k-ka","script":"Katakana","jlpt":"N5","title":"K row (ka–ko)","cards":[{"kana":"カ","romaji":"ka"},{"kana":"キ","romaji":"ki"},{"kana":"ク","romaji":"ku"},{"kana":"ケ","romaji":"ke"},{"kana":"コ","romaji":"ko"}]},{"id":"k-sa","script":"Katakana","jlpt":"N5","title":"S row (sa–so)","cards":[{"kana":"サ","romaji":"sa"},{"kana":"シ","romaji":"shi"},{"kana":"ス","romaji":"su"},{"kana":"セ","romaji":"se"},{"kana":"ソ","romaji":"so"}]},{"id":"k-ta","script":"Katakana","jlpt":"N5","title":"T row (ta–to)","cards":[{"kana":"タ","romaji":"ta"},{"kana":"チ","romaji":"chi"},{"kana":"ツ","romaji":"tsu"},{"kana":"テ","romaji":"te"},{"kana":"ト","romaji":"to"}]},{"id":"k-na","script":"Katakana","jlpt":"N5","title":"N row (na–no)","cards":[{"kana":"ナ","romaji":"na"},{"kana":"ニ","romaji":"ni"},{"kana":"ヌ","romaji":"nu"},{"kana":"ネ","romaji":"ne"},{"kana":"ノ","romaji":"no"}]},{"id":"k-ha","script":"Katakana","jlpt":"N5","title":"H row (ha–ho)","cards":[{"kana":"ハ","romaji":"ha"},{"kana":"ヒ","romaji":"hi"},{"kana":"フ","romaji":"fu"},{"kana":"ヘ","romaji":"he"},{"kana":"ホ","romaji":"ho"}]},{"id":"k-ma","script":"Katakana","jlpt":"N5","title":"M row (ma–mo)","cards":[{"kana":"マ","romaji":"ma"},{"kana":"ミ","romaji":"mi"},{"kana":"ム","romaji":"mu"},{"kana":"メ","romaji":"me"},{"kana":"モ","romaji":"mo"}]},{"id":"k-ya","script":"Katakana","jlpt":"N5","title":"Y row (ya–yo)","cards":[{"kana":"ヤ","romaji":"ya"},{"kana":"ユ","romaji":"yu"},{"kana":"ヨ","romaji":"yo"}]},{"id":"k-ra","script":"Katakana","jlpt":"N5","title":"R row (ra–ro)","cards":[{"kana":"ラ","romaji":"ra"},{"kana":"リ","romaji":"ri"},{"kana":"ル","romaji":"ru"},{"kana":"レ","romaji":"re"},{"kana":"ロ","romaji":"ro"}]},{"id":"k-wa","script":"Katakana","jlpt":"N5","title":"W row + N (wa, wo, n)","cards":[{"kana":"ワ","romaji":"wa"},{"kana":"ヲ","romaji":"wo"},{"kana":"ン","romaji":"n"}]},{"id":"hd-g","script":"Hiragana — Dakuten","jlpt":"N5","title":"G row (ga–go)","cards":[{"kana":"が","romaji":"ga"},{"kana":"ぎ","romaji":"gi"},{"kana":"ぐ","romaji":"gu"},{"kana":"げ","romaji":"ge"},{"kana":"ご","romaji":"go"}]},{"id":"hd-z","script":"Hiragana — Dakuten","jlpt":"N5","title":"Z row (za–zo)","cards":[{"kana":"ざ","romaji":"za"},{"kana":"じ","romaji":"ji"},{"kana":"ず","romaji":"zu"},{"kana":"ぜ","romaji":"ze"},{"kana":"ぞ","romaji":"zo"}]},{"id":"hd-d","script":"Hiragana — Dakuten","jlpt":"N5","title":"D row (da–do)","cards":[{"kana":"だ","romaji":"da"},{"kana":"ぢ","romaji":"dji"},{"kana":"づ","romaji":"dzu"},{"kana":"で","romaji":"de"},{"kana":"ど","romaji":"do"}]},{"id":"hd-b","script":"Hiragana — Dakuten","jlpt":"N5","title":"B row (ba–bo)","cards":[{"kana":"ば","romaji":"ba"},{"kana":"び","romaji":"bi"},{"kana":"ぶ","romaji":"bu"},{"kana":"べ","romaji":"be"},{"kana":"ぼ","romaji":"bo"}]},{"id":"hd-p","script":"Hiragana — Dakuten","jlpt":"N5","title":"P row (pa–po)","cards":[{"kana":"ぱ","romaji":"pa"},{"kana":"ぴ","romaji":"pi"},{"kana":"ぷ","romaji":"pu"},{"kana":"ぺ","romaji":"pe"},{"kana":"ぽ","romaji":"po"}]},{"id":"hy-1","script":"Hiragana — Combos","jlpt":"N5","title":"KY · SH","cards":[{"kana":"きゃ","romaji":"kya"},{"kana":"きゅ","romaji":"kyu"},{"kana":"きょ","romaji":"kyo"},{"kana":"しゃ","romaji":"sha"},{"kana":"しゅ","romaji":"shu"},{"kana":"しょ","romaji":"sho"}]},{"id":"hy-2","script":"Hiragana — Combos","jlpt":"N5","title":"CH · NY","cards":[{"kana":"ちゃ","romaji":"cha"},{"kana":"ちゅ","romaji":"chu"},{"kana":"ちょ","romaji":"cho"},{"kana":"にゃ","romaji":"nya"},{"kana":"にゅ","romaji":"nyu"},{"kana":"にょ","romaji":"nyo"}]},{"id":"hy-3","script":"Hiragana — Combos","jlpt":"N5","title":"HY · MY","cards":[{"kana":"ひゃ","romaji":"hya"},{"kana":"ひゅ","romaji":"hyu"},{"kana":"ひょ","romaji":"hyo"},{"kana":"みゃ","romaji":"mya"},{"kana":"みゅ","romaji":"myu"},{"kana":"みょ","romaji":"myo"}]},{"id":"hy-4","script":"Hiragana — Combos","jlpt":"N5","title":"RY · GY","cards":[{"kana":"りゃ","romaji":"rya"},{"kana":"りゅ","romaji":"ryu"},{"kana":"りょ","romaji":"ryo"},{"kana":"ぎゃ","romaji":"gya"},{"kana":"ぎゅ","romaji":"gyu"},{"kana":"ぎょ","romaji":"gyo"}]},{"id":"hy-5","script":"Hiragana — Combos","jlpt":"N5","title":"J · BY · PY","cards":[{"kana":"じゃ","romaji":"ja"},{"kana":"じゅ","romaji":"ju"},{"kana":"じょ","romaji":"jo"},{"kana":"びゃ","romaji":"bya"},{"kana":"びゅ","romaji":"byu"},{"kana":"びょ","romaji":"byo"},{"kana":"ぴゃ","romaji":"pya"},{"kana":"ぴゅ","romaji":"pyu"},{"kana":"ぴょ","romaji":"pyo"}]},{"id":"kd-g","script":"Katakana — Dakuten","jlpt":"N5","title":"G row (ga–go)","cards":[{"kana":"ガ","romaji":"ga"},{"kana":"ギ","romaji":"gi"},{"kana":"グ","romaji":"gu"},{"kana":"ゲ","romaji":"ge"},{"kana":"ゴ","romaji":"go"}]},{"id":"kd-z","script":"Katakana — Dakuten","jlpt":"N5","title":"Z row (za–zo)","cards":[{"kana":"ザ","romaji":"za"},{"kana":"ジ","romaji":"ji"},{"kana":"ズ","romaji":"zu"},{"kana":"ゼ","romaji":"ze"},{"kana":"ゾ","romaji":"zo"}]},{"id":"kd-d","script":"Katakana — Dakuten","jlpt":"N5","title":"D row (da–do)","cards":[{"kana":"ダ","romaji":"da"},{"kana":"ヂ","romaji":"dji"},{"kana":"ヅ","romaji":"dzu"},{"kana":"デ","romaji":"de"},{"kana":"ド","romaji":"do"}]},{"id":"kd-b","script":"Katakana — Dakuten","jlpt":"N5","title":"B row (ba–bo)","cards":[{"kana":"バ","romaji":"ba"},{"kana":"ビ","romaji":"bi"},{"kana":"ブ","romaji":"bu"},{"kana":"ベ","romaji":"be"},{"kana":"ボ","romaji":"bo"}]},{"id":"kd-p","script":"Katakana — Dakuten","jlpt":"N5","title":"P row (pa–po)","cards":[{"kana":"パ","romaji":"pa"},{"kana":"ピ","romaji":"pi"},{"kana":"プ","romaji":"pu"},{"kana":"ペ","romaji":"pe"},{"kana":"ポ","romaji":"po"}]},{"id":"ky-1","script":"Katakana — Combos","jlpt":"N5","title":"KY · SH","cards":[{"kana":"キャ","romaji":"kya"},{"kana":"キュ","romaji":"kyu"},{"kana":"キョ","romaji":"kyo"},{"kana":"シャ","romaji":"sha"},{"kana":"シュ","romaji":"shu"},{"kana":"ショ","romaji":"sho"}]},{"id":"ky-2","script":"Katakana — Combos","jlpt":"N5","title":"CH · NY","cards":[{"kana":"チャ","romaji":"cha"},{"kana":"チュ","romaji":"chu"},{"kana":"チョ","romaji":"cho"},{"kana":"ニャ","romaji":"nya"},{"kana":"ニュ","romaji":"nyu"},{"kana":"ニョ","romaji":"nyo"}]},{"id":"ky-3","script":"Katakana — Combos","jlpt":"N5","title":"HY · MY","cards":[{"kana":"ヒャ","romaji":"hya"},{"kana":"ヒュ","romaji":"hyu"},{"kana":"ヒョ","romaji":"hyo"},{"kana":"ミャ","romaji":"mya"},{"kana":"ミュ","romaji":"myu"},{"kana":"ミョ","romaji":"myo"}]},{"id":"ky-4","script":"Katakana — Combos","jlpt":"N5","title":"RY · GY","cards":[{"kana":"リャ","romaji":"rya"},{"kana":"リュ","romaji":"ryu"},{"kana":"リョ","romaji":"ryo"},{"kana":"ギャ","romaji":"gya"},{"kana":"ギュ","romaji":"gyu"},{"kana":"ギョ","romaji":"gyo"}]},{"id":"ky-5","script":"Katakana — Combos","jlpt":"N5","title":"J · BY · PY","cards":[{"kana":"ジャ","romaji":"ja"},{"kana":"ジュ","romaji":"ju"},{"kana":"ジョ","romaji":"jo"},{"kana":"ビャ","romaji":"bya"},{"kana":"ビュ","romaji":"byu"},{"kana":"ビョ","romaji":"byo"},{"kana":"ピャ","romaji":"pya"},{"kana":"ピュ","romaji":"pyu"},{"kana":"ピョ","romaji":"pyo"}]},{"id":"b-1","title":"Vowels · K · S","script":"Hiragana ↔ Katakana","type":"bridge","jlpt":"N5","cards":[],"pairs":[{"hira":"あ","kata":"ア","romaji":"a"},{"hira":"い","kata":"イ","romaji":"i"},{"hira":"う","kata":"ウ","romaji":"u"},{"hira":"え","kata":"エ","romaji":"e"},{"hira":"お","kata":"オ","romaji":"o"},{"hira":"か","kata":"カ","romaji":"ka"},{"hira":"き","kata":"キ","romaji":"ki"},{"hira":"く","kata":"ク","romaji":"ku"},{"hira":"け","kata":"ケ","romaji":"ke"},{"hira":"こ","kata":"コ","romaji":"ko"},{"hira":"さ","kata":"サ","romaji":"sa"},{"hira":"し","kata":"シ","romaji":"shi"},{"hira":"す","kata":"ス","romaji":"su"},{"hira":"せ","kata":"セ","romaji":"se"},{"hira":"そ","kata":"ソ","romaji":"so"}]},{"id":"b-2","title":"T · N · H","script":"Hiragana ↔ Katakana","type":"bridge","jlpt":"N5","cards":[],"pairs":[{"hira":"た","kata":"タ","romaji":"ta"},{"hira":"ち","kata":"チ","romaji":"chi"},{"hira":"つ","kata":"ツ","romaji":"tsu"},{"hira":"て","kata":"テ","romaji":"te"},{"hira":"と","kata":"ト","romaji":"to"},{"hira":"な","kata":"ナ","romaji":"na"},{"hira":"に","kata":"ニ","romaji":"ni"},{"hira":"ぬ","kata":"ヌ","romaji":"nu"},{"hira":"ね","kata":"ネ","romaji":"ne"},{"hira":"の","kata":"ノ","romaji":"no"},{"hira":"は","kata":"ハ","romaji":"ha"},{"hira":"ひ","kata":"ヒ","romaji":"hi"},{"hira":"ふ","kata":"フ","romaji":"fu"},{"hira":"へ","kata":"ヘ","romaji":"he"},{"hira":"ほ","kata":"ホ","romaji":"ho"}]},{"id":"b-3","title":"M · Y · R · W · N","script":"Hiragana ↔ Katakana","type":"bridge","jlpt":"N5","cards":[],"pairs":[{"hira":"ま","kata":"マ","romaji":"ma"},{"hira":"み","kata":"ミ","romaji":"mi"},{"hira":"む","kata":"ム","romaji":"mu"},{"hira":"め","kata":"メ","romaji":"me"},{"hira":"も","kata":"モ","romaji":"mo"},{"hira":"や","kata":"ヤ","romaji":"ya"},{"hira":"ゆ","kata":"ユ","romaji":"yu"},{"hira":"よ","kata":"ヨ","romaji":"yo"},{"hira":"ら","kata":"ラ","romaji":"ra"},{"hira":"り","kata":"リ","romaji":"ri"},{"hira":"る","kata":"ル","romaji":"ru"},{"hira":"れ","kata":"レ","romaji":"re"},{"hira":"ろ","kata":"ロ","romaji":"ro"},{"hira":"わ","kata":"ワ","romaji":"wa"},{"hira":"を","kata":"ヲ","romaji":"wo"},{"hira":"ん","kata":"ン","romaji":"n"}]},{"id":"w-1","script":"Survival Words","jlpt":"N5","mode":"words","title":"Everyday words","cards":[{"kana":"こんにちは","romaji":"konnichiwa","meaning":"hello"},{"kana":"ありがとう","romaji":"arigatō","meaning":"thank you"},{"kana":"はい","romaji":"hai","meaning":"yes"},{"kana":"いいえ","romaji":"iie","meaning":"no"},{"kana":"すみません","romaji":"sumimasen","meaning":"excuse me / I'm sorry"},{"kana":"おはよう","romaji":"ohayō","meaning":"good morning"},{"kana":"さようなら","romaji":"sayōnara","meaning":"goodbye"},{"kana":"みず","romaji":"mizu","meaning":"water"},{"kana":"たべもの","romaji":"tabemono","meaning":"food"},{"kana":"ともだち","romaji":"tomodachi","meaning":"friend"},{"kana":"なまえ","romaji":"namae","meaning":"name"},{"kana":"えき","romaji":"eki","meaning":"station"},{"kana":"トイレ","romaji":"toire","meaning":"toilet"},{"kana":"いくら","romaji":"ikura","meaning":"how much?"},{"kana":"だいじょうぶ","romaji":"daijōbu","meaning":"it's okay"}]},{"id":"p-1","script":"Phrases — Greetings","jlpt":"N5","mode":"words","title":"Greetings & meeting","cards":[{"kana":"はじめまして","romaji":"hajimemashite","meaning":"nice to meet you"},{"kana":"おげんきですか","romaji":"o-genki desu ka","meaning":"how are you?"},{"kana":"げんきです","romaji":"genki desu","meaning":"I'm well"},{"kana":"おなまえは","romaji":"o-namae wa","meaning":"what's your name?"},{"kana":"またあした","romaji":"mata ashita","meaning":"see you tomorrow"}]},{"id":"p-2","script":"Phrases — Getting By","jlpt":"N5","mode":"words","title":"Getting by","cards":[{"kana":"ちょっとまって","romaji":"chotto matte","meaning":"wait a moment"},{"kana":"わかりません","romaji":"wakarimasen","meaning":"I don't understand"},{"kana":"もういちどおねがいします","romaji":"mō ichido onegaishimasu","meaning":"once more, please"},{"kana":"えいごをはなせますか","romaji":"eigo o hanasemasu ka","meaning":"do you speak English?"},{"kana":"たすけて","romaji":"tasukete","meaning":"help!"}]},{"id":"p-3","script":"Phrases — Out & About","jlpt":"N5","mode":"words","title":"Out & about","cards":[{"kana":"これはいくらですか","romaji":"kore wa ikura desu ka","meaning":"how much is this?"},{"kana":"えきはどこですか","romaji":"eki wa doko desu ka","meaning":"where is the station?"},{"kana":"メニューをください","romaji":"menyū o kudasai","meaning":"menu, please"},{"kana":"おすすめはなんですか","romaji":"osusume wa nan desu ka","meaning":"what do you recommend?"},{"kana":"おかいけいおねがいします","romaji":"o-kaikei onegaishimasu","meaning":"check, please"}]},{"id":"build-1","script":"Spell It Out","jlpt":"N5","type":"build","title":"Spell the word","cards":[{"kana":"こんにちは","romaji":"konnichiwa","meaning":"hello"},{"kana":"ありがとう","romaji":"arigatō","meaning":"thank you"},{"kana":"はい","romaji":"hai","meaning":"yes"},{"kana":"いいえ","romaji":"iie","meaning":"no"},{"kana":"すみません","romaji":"sumimasen","meaning":"excuse me / I'm sorry"},{"kana":"おはよう","romaji":"ohayō","meaning":"good morning"},{"kana":"さようなら","romaji":"sayōnara","meaning":"goodbye"},{"kana":"みず","romaji":"mizu","meaning":"water"},{"kana":"たべもの","romaji":"tabemono","meaning":"food"},{"kana":"ともだち","romaji":"tomodachi","meaning":"friend"},{"kana":"なまえ","romaji":"namae","meaning":"name"},{"kana":"えき","romaji":"eki","meaning":"station"},{"kana":"トイレ","romaji":"toire","meaning":"toilet"},{"kana":"いくら","romaji":"ikura","meaning":"how much?"},{"kana":"だいじょうぶ","romaji":"daijōbu","meaning":"it's okay"}]}];
 const ALL_ROMAJI = ["a","i","u","e","o","ka","ki","ku","ke","ko","sa","shi","su","se","so","ta","chi","tsu","te","to","na","ni","nu","ne","no","ha","hi","fu","he","ho","ma","mi","mu","me","mo","ya","yu","yo","ra","ri","ru","re","ro","wa","wo","n","ga","gi","gu","ge","go","za","ji","zu","ze","zo","da","dji","dzu","de","do","ba","bi","bu","be","bo","pa","pi","pu","pe","po","kya","kyu","kyo","sha","shu","sho","cha","chu","cho","nya","nyu","nyo","hya","hyu","hyo","mya","myu","myo","rya","ryu","ryo","gya","gyu","gyo","ja","ju","jo","bya","byu","byo","pya","pyu","pyo"];
-const ALL_MEANINGS = ["hello","thank you","yes","no","excuse me / I'm sorry","good morning","goodbye","water","food","friend","name","station","toilet","how much?","it's okay"];
+const ALL_MEANINGS = ["hello","thank you","yes","no","excuse me / I'm sorry","good morning","goodbye","water","food","friend","name","station","toilet","how much?","it's okay","nice to meet you","how are you?","I'm well","what's your name?","see you tomorrow","wait a moment","I don't understand","once more, please","do you speak English?","help!","how much is this?","where is the station?","menu, please","what do you recommend?","check, please"];
 </script>
   <script>
 /* ===========================================================
@@ -370,6 +386,7 @@ try { soundOn = localStorage.getItem('kanaquest.sound') !== 'off'; } catch (e) {
 
 const lessonById = id => LESSONS.find(l => l.id === id);
 const lessonIndex = id => LESSONS.findIndex(l => l.id === id);
+const routeFor = l => (l.type === 'bridge' ? 'bridge' : l.type === 'build' ? 'build' : 'flash');
 
 // A lesson is unlocked if it's the first, or the previous lesson was passed.
 function isUnlocked(idx) {
@@ -495,11 +512,11 @@ routes.home = function () {
         : `<span class="badge done">✓ ${Math.round(prog.best * 100)}%</span>`;
     }
     const isBridge = l.type === 'bridge';
-    const isWords = l.mode === 'words';
+    const isWordy = l.mode === 'words' || l.type === 'build';
     const glyphs = isBridge
       ? l.pairs.slice(0, 3).map(p => `${p.hira}${p.kata}`).join(' ')
-      : l.cards.slice(0, isWords ? 2 : 3).map(c => c.kana).join(' ');
-    const sub = isBridge ? `${l.pairs.length} pairs` : isWords ? `${l.cards.length} words` : `${l.cards.length} characters`;
+      : l.cards.slice(0, isWordy ? 1 : 3).map(c => c.kana).join(' ');
+    const sub = isBridge ? `${l.pairs.length} pairs` : isWordy ? `${l.cards.length} words` : `${l.cards.length} characters`;
     html += `<button class="lesson" data-lesson="${l.id}" ${unlocked ? '' : 'disabled'}>
       <span class="glyphs">${glyphs}</span>
       <span class="meta"><span class="name">${l.title}</span><span class="sub">${sub}${l.jlpt ? ` · <span class="jlpt-tag">${l.jlpt}</span>` : ''}</span></span>
@@ -511,7 +528,7 @@ routes.home = function () {
   app.querySelectorAll('[data-lesson]').forEach(el =>
     el.addEventListener('click', () => {
       const l = lessonById(el.dataset.lesson);
-      go(l.type === 'bridge' ? 'bridge' : 'flash', el.dataset.lesson);
+      go(routeFor(l), el.dataset.lesson);
     }));
   const rev = app.querySelector('[data-review]');
   if (rev) rev.addEventListener('click', () => go('review'));
@@ -723,7 +740,7 @@ routes.quiz = function (lessonId) {
           <button class="btn ghost" id="homeBtn">Back to lessons</button>
         </div>
       </div>`;
-    if (passed && next) document.getElementById('nextLesson').addEventListener('click', () => go(next.type === 'bridge' ? 'bridge' : 'flash', next.id));
+    if (passed && next) document.getElementById('nextLesson').addEventListener('click', () => go(routeFor(next), next.id));
     document.getElementById('retry').addEventListener('click', () => go('flash', lessonId));
     document.getElementById('homeBtn').addEventListener('click', () => go('home'));
   }
@@ -830,12 +847,115 @@ routes.bridge = function (lessonId) {
           <button class="btn ghost" id="homeBtn">Back to lessons</button>
         </div>
       </div>`;
-    if (passed && next) document.getElementById('nextLesson').addEventListener('click', () => go(next.type === 'bridge' ? 'bridge' : 'flash', next.id));
+    if (passed && next) document.getElementById('nextLesson').addEventListener('click', () => go(routeFor(next), next.id));
     document.getElementById('retry').addEventListener('click', () => go('bridge', lessonId));
     document.getElementById('homeBtn').addEventListener('click', () => go('home'));
   }
 
   renderBatch();
+};
+
+/* ---------------- Build: spell the word from kana tiles ---------------- */
+routes.build = function (lessonId) {
+  const lesson = lessonById(lessonId);
+  const queue = shuffle(lesson.cards.slice());
+  const total = queue.length;
+  let qi = 0, correct = 0;
+
+  const SMALL = new Set(['ゃ','ゅ','ょ','ぁ','ぃ','ぅ','ぇ','ぉ','っ','ャ','ュ','ョ','ァ','ィ','ゥ','ェ','ォ','ッ','ー']);
+  const unitsOf = w => {
+    const u = [];
+    for (const ch of w) {
+      if (SMALL.has(ch) && u.length) u[u.length - 1] += ch;
+      else u.push(ch);
+    }
+    return u;
+  };
+  const baseKana = [...new Set(LESSONS.filter(l => !l.type && !l.mode).flatMap(l => l.cards.map(c => c.kana)))];
+
+  function render() {
+    const card = queue[qi];
+    const target = unitsOf(card.kana);
+    const distractors = shuffle(baseKana.filter(k => !target.includes(k))).slice(0, Math.min(3, Math.max(1, 7 - target.length)));
+    const tiles = shuffle([...target, ...distractors]);
+    let built = [];
+    let done = false;
+
+    setHeader(`Spell · ${lesson.title}`, true);
+    app.innerHTML = `
+      <div class="stage">
+        <div class="round-tag">Spell it out</div>
+        <div class="progress"><i style="width:${(qi / total) * 100}%"></i></div>
+        <div class="quiz-prompt">
+          <div class="romaji word">${escapeHtml(card.meaning)}</div>
+          <div class="ask">${escapeHtml(card.romaji)}</div>
+        </div>
+        <div class="build-answer" id="answer"></div>
+        <div class="build-tiles">
+          ${tiles.map((t, i) => `<button class="build-tile" data-i="${i}">${escapeHtml(t)}</button>`).join('')}
+        </div>
+        <div class="controls"><button class="btn ghost" id="clearBtn">Clear</button></div>
+        <div class="quiz-foot" id="foot">Word ${qi + 1} of ${total}</div>
+      </div>`;
+
+    const answerEl = document.getElementById('answer');
+    const footEl = document.getElementById('foot');
+    const tileBtns = [...app.querySelectorAll('.build-tile')];
+    const redraw = () => {
+      answerEl.textContent = built.map(i => tiles[i]).join('');
+      tileBtns.forEach((b, i) => b.classList.toggle('used', built.includes(i)));
+    };
+
+    function check() {
+      done = true;
+      const right = built.map(i => tiles[i]).join('') === card.kana;
+      if (right) correct++;
+      srsUpdate(card, right);
+      answerEl.classList.add(right ? 'ok' : 'bad');
+      footEl.textContent = right ? 'Correct!' : `It was ${card.kana}`;
+      speak(card.kana);
+      setTimeout(() => { qi++; (qi < total ? render() : finish()); }, right ? 750 : 1500);
+    }
+
+    tileBtns.forEach(b => b.addEventListener('click', () => {
+      if (done) return;
+      const i = +b.dataset.i;
+      if (built.includes(i)) return;
+      built.push(i);
+      redraw();
+      if (built.length === target.length) check();
+    }));
+    document.getElementById('clearBtn').addEventListener('click', () => { if (!done) { built = []; redraw(); } });
+  }
+
+  function finish() {
+    const score = correct / total;
+    const passed = score >= PASS_THRESHOLD;
+    const prev = state.progress[lessonId] || { best: 0 };
+    state.progress[lessonId] = { passed: passed || prev.passed, best: Math.max(prev.best || 0, score) };
+    saveState();
+    const idx = lessonIndex(lessonId);
+    const next = LESSONS[idx + 1];
+    setHeader('Results', true);
+    app.innerHTML = `
+      <div class="result">
+        <div class="big">${passed ? '🎉' : '💪'}</div>
+        <div class="score">${correct} / ${total} spelled</div>
+        <p>${passed
+          ? (next ? 'Cleared! The next lesson is unlocked.' : 'You finished — おめでとう!')
+          : `You need ${Math.round(PASS_THRESHOLD * 100)}% to advance. Try again.`}</p>
+        <div class="actions">
+          ${passed && next ? `<button class="btn primary" id="nextLesson">Next →</button>` : ''}
+          <button class="btn ghost" id="retry">Try again</button>
+          <button class="btn ghost" id="homeBtn">Back to lessons</button>
+        </div>
+      </div>`;
+    if (passed && next) document.getElementById('nextLesson').addEventListener('click', () => go(routeFor(next), next.id));
+    document.getElementById('retry').addEventListener('click', () => go('build', lessonId));
+    document.getElementById('homeBtn').addEventListener('click', () => go('home'));
+  }
+
+  render();
 };
 
 /* ---------------- SRS review ---------------- */
