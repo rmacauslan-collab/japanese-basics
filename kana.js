@@ -224,7 +224,41 @@ LESSONS.push({
   ],
 });
 
+/* ---------------- Level 2: daily-use phrases (words mode) ----------------
+   Same engine as Survival Words — the answer is the English meaning. */
+LESSONS.push(
+  { id: 'p-1', script: 'Phrases — Greetings', jlpt: 'N5', mode: 'words', title: 'Greetings & meeting', cards: [
+    { kana: 'はじめまして', romaji: 'hajimemashite', meaning: 'nice to meet you' },
+    { kana: 'おげんきですか', romaji: 'o-genki desu ka', meaning: 'how are you?' },
+    { kana: 'げんきです', romaji: 'genki desu', meaning: "I'm well" },
+    { kana: 'おなまえは', romaji: 'o-namae wa', meaning: "what's your name?" },
+    { kana: 'またあした', romaji: 'mata ashita', meaning: 'see you tomorrow' },
+  ]},
+  { id: 'p-2', script: 'Phrases — Getting By', jlpt: 'N5', mode: 'words', title: 'Getting by', cards: [
+    { kana: 'ちょっとまって', romaji: 'chotto matte', meaning: 'wait a moment' },
+    { kana: 'わかりません', romaji: 'wakarimasen', meaning: "I don't understand" },
+    { kana: 'もういちどおねがいします', romaji: 'mō ichido onegaishimasu', meaning: 'once more, please' },
+    { kana: 'えいごをはなせますか', romaji: 'eigo o hanasemasu ka', meaning: 'do you speak English?' },
+    { kana: 'たすけて', romaji: 'tasukete', meaning: 'help!' },
+  ]},
+  { id: 'p-3', script: 'Phrases — Out & About', jlpt: 'N5', mode: 'words', title: 'Out & about', cards: [
+    { kana: 'これはいくらですか', romaji: 'kore wa ikura desu ka', meaning: 'how much is this?' },
+    { kana: 'えきはどこですか', romaji: 'eki wa doko desu ka', meaning: 'where is the station?' },
+    { kana: 'メニューをください', romaji: 'menyū o kudasai', meaning: 'menu, please' },
+    { kana: 'おすすめはなんですか', romaji: 'osusume wa nan desu ka', meaning: 'what do you recommend?' },
+    { kana: 'おかいけいおねがいします', romaji: 'o-kaikei onegaishimasu', meaning: 'check, please' },
+  ]},
+);
+
 // Distinct word meanings, used to build distractors for words-mode quizzes.
 const ALL_MEANINGS = [...new Set(
   LESSONS.filter(l => l.mode === 'words').flatMap(l => l.cards.map(c => c.meaning))
 )];
+
+/* ---------------- Build (spell-the-word) capstone ----------------
+   type:'build' — assemble each survival word from kana tiles. Reuses the
+   Survival Words cards so there's a single source of truth for the words. */
+LESSONS.push({
+  id: 'build-1', script: 'Spell It Out', jlpt: 'N5', type: 'build', title: 'Spell the word',
+  cards: LESSONS.find(l => l.id === 'w-1').cards,
+});

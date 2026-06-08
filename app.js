@@ -110,6 +110,8 @@ try { soundOn = localStorage.getItem('kanaquest.sound') !== 'off'; } catch (e) {
 
 const lessonById = id => LESSONS.find(l => l.id === id);
 const lessonIndex = id => LESSONS.findIndex(l => l.id === id);
+// Which route a lesson opens in: bridge matching, build (spell), or normal flashcards.
+const routeFor = l => (l.type === 'bridge' ? 'bridge' : l.type === 'build' ? 'build' : 'flash');
 
 // A lesson is unlocked if it's the first, or the previous lesson was passed.
 function isUnlocked(idx) {
@@ -235,11 +237,11 @@ routes.home = function () {
         : `<span class="badge done">✓ ${Math.round(prog.best * 100)}%</span>`;
     }
     const isBridge = l.type === 'bridge';
-    const isWords = l.mode === 'words';
+    const isWordy = l.mode === 'words' || l.type === 'build';
     const glyphs = isBridge
       ? l.pairs.slice(0, 3).map(p => `${p.hira}${p.kata}`).join(' ')
-      : l.cards.slice(0, isWords ? 2 : 3).map(c => c.kana).join(' ');
-    const sub = isBridge ? `${l.pairs.length} pairs` : isWords ? `${l.cards.length} words` : `${l.cards.length} characters`;
+      : l.cards.slice(0, isWordy ? 1 : 3).map(c => c.kana).join(' ');
+    const sub = isBridge ? `${l.pairs.length} pairs` : isWordy ? `${l.cards.length} words` : `${l.cards.length} characters`;
     html += `<button class="lesson" data-lesson="${l.id}" ${unlocked ? '' : 'disabled'}>
       <span class="glyphs">${glyphs}</span>
       <span class="meta"><span class="name">${l.title}</span><span class="sub">${sub}${l.jlpt ? ` · <span class="jlpt-tag">${l.jlpt}</span>` : ''}</span></span>
@@ -251,7 +253,7 @@ routes.home = function () {
   app.querySelectorAll('[data-lesson]').forEach(el =>
     el.addEventListener('click', () => {
       const l = lessonById(el.dataset.lesson);
-      go(l.type === 'bridge' ? 'bridge' : 'flash', el.dataset.lesson);
+      go(routeFor(l), el.dataset.lesson);
     }));
   const rev = app.querySelector('[data-review]');
   if (rev) rev.addEventListener('click', () => go('review'));
@@ -463,7 +465,7 @@ routes.quiz = function (lessonId) {
           <button class="btn ghost" id="homeBtn">Back to lessons</button>
         </div>
       </div>`;
-    if (passed && next) document.getElementById('nextLesson').addEventListener('click', () => go(next.type === 'bridge' ? 'bridge' : 'flash', next.id));
+    if (passed && next) document.getElementById('nextLesson').addEventListener('click', () => go(routeFor(next), next.id));
     document.getElementById('retry').addEventListener('click', () => go('flash', lessonId));
     document.getElementById('homeBtn').addEventListener('click', () => go('home'));
   }
@@ -570,12 +572,118 @@ routes.bridge = function (lessonId) {
           <button class="btn ghost" id="homeBtn">Back to lessons</button>
         </div>
       </div>`;
-    if (passed && next) document.getElementById('nextLesson').addEventListener('click', () => go(next.type === 'bridge' ? 'bridge' : 'flash', next.id));
+    if (passed && next) document.getElementById('nextLesson').addEventListener('click', () => go(routeFor(next), next.id));
     document.getElementById('retry').addEventListener('click', () => go('bridge', lessonId));
     document.getElementById('homeBtn').addEventListener('click', () => go('home'));
   }
 
   renderBatch();
+};
+
+/* ---------------- Build: spell the word from kana tiles ---------------- */
+routes.build = function (lessonId) {
+  const lesson = lessonById(lessonId);
+  const queue = shuffle(lesson.cards.slice());
+  const total = queue.length;
+  let qi = 0, correct = 0;
+
+  // Split a word into kana "units": small kana (ゃゅょ, っ, ー …) attach to the
+  // preceding character so combos like じょ stay a single tile.
+  const SMALL = new Set(['ゃ','ゅ','ょ','ぁ','ぃ','ぅ','ぇ','ぉ','っ','ャ','ュ','ョ','ァ','ィ','ゥ','ェ','ォ','ッ','ー']);
+  const unitsOf = w => {
+    const u = [];
+    for (const ch of w) {
+      if (SMALL.has(ch) && u.length) u[u.length - 1] += ch;
+      else u.push(ch);
+    }
+    return u;
+  };
+  // Distractor tiles are drawn from the kana the learner already knows.
+  const baseKana = [...new Set(LESSONS.filter(l => !l.type && !l.mode).flatMap(l => l.cards.map(c => c.kana)))];
+
+  function render() {
+    const card = queue[qi];
+    const target = unitsOf(card.kana);
+    const distractors = shuffle(baseKana.filter(k => !target.includes(k))).slice(0, Math.min(3, Math.max(1, 7 - target.length)));
+    const tiles = shuffle([...target, ...distractors]);
+    let built = [];   // tile indices, in tap order
+    let done = false;
+
+    setHeader(`Spell · ${lesson.title}`, true);
+    app.innerHTML = `
+      <div class="stage">
+        <div class="round-tag">Spell it out</div>
+        <div class="progress"><i style="width:${(qi / total) * 100}%"></i></div>
+        <div class="quiz-prompt">
+          <div class="romaji word">${escapeHtml(card.meaning)}</div>
+          <div class="ask">${escapeHtml(card.romaji)}</div>
+        </div>
+        <div class="build-answer" id="answer"></div>
+        <div class="build-tiles">
+          ${tiles.map((t, i) => `<button class="build-tile" data-i="${i}">${escapeHtml(t)}</button>`).join('')}
+        </div>
+        <div class="controls"><button class="btn ghost" id="clearBtn">Clear</button></div>
+        <div class="quiz-foot" id="foot">Word ${qi + 1} of ${total}</div>
+      </div>`;
+
+    const answerEl = document.getElementById('answer');
+    const footEl = document.getElementById('foot');
+    const tileBtns = [...app.querySelectorAll('.build-tile')];
+    const redraw = () => {
+      answerEl.textContent = built.map(i => tiles[i]).join('');
+      tileBtns.forEach((b, i) => b.classList.toggle('used', built.includes(i)));
+    };
+
+    function check() {
+      done = true;
+      const right = built.map(i => tiles[i]).join('') === card.kana;
+      if (right) correct++;
+      srsUpdate(card, right);
+      answerEl.classList.add(right ? 'ok' : 'bad');
+      footEl.textContent = right ? 'Correct!' : `It was ${card.kana}`;
+      speak(card.kana);
+      setTimeout(() => { qi++; (qi < total ? render() : finish()); }, right ? 750 : 1500);
+    }
+
+    tileBtns.forEach(b => b.addEventListener('click', () => {
+      if (done) return;
+      const i = +b.dataset.i;
+      if (built.includes(i)) return;
+      built.push(i);
+      redraw();
+      if (built.length === target.length) check();
+    }));
+    document.getElementById('clearBtn').addEventListener('click', () => { if (!done) { built = []; redraw(); } });
+  }
+
+  function finish() {
+    const score = correct / total;
+    const passed = score >= PASS_THRESHOLD;
+    const prev = state.progress[lessonId] || { best: 0 };
+    state.progress[lessonId] = { passed: passed || prev.passed, best: Math.max(prev.best || 0, score) };
+    saveState();
+    const idx = lessonIndex(lessonId);
+    const next = LESSONS[idx + 1];
+    setHeader('Results', true);
+    app.innerHTML = `
+      <div class="result">
+        <div class="big">${passed ? '🎉' : '💪'}</div>
+        <div class="score">${correct} / ${total} spelled</div>
+        <p>${passed
+          ? (next ? 'Cleared! The next lesson is unlocked.' : 'You finished — おめでとう!')
+          : `You need ${Math.round(PASS_THRESHOLD * 100)}% to advance. Try again.`}</p>
+        <div class="actions">
+          ${passed && next ? `<button class="btn primary" id="nextLesson">Next →</button>` : ''}
+          <button class="btn ghost" id="retry">Try again</button>
+          <button class="btn ghost" id="homeBtn">Back to lessons</button>
+        </div>
+      </div>`;
+    if (passed && next) document.getElementById('nextLesson').addEventListener('click', () => go(routeFor(next), next.id));
+    document.getElementById('retry').addEventListener('click', () => go('build', lessonId));
+    document.getElementById('homeBtn').addEventListener('click', () => go('home'));
+  }
+
+  render();
 };
 
 /* ---------------- SRS review ---------------- */
