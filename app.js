@@ -235,13 +235,14 @@ routes.home = function () {
         : `<span class="badge done">✓ ${Math.round(prog.best * 100)}%</span>`;
     }
     const isBridge = l.type === 'bridge';
+    const isWords = l.mode === 'words';
     const glyphs = isBridge
       ? l.pairs.slice(0, 3).map(p => `${p.hira}${p.kata}`).join(' ')
-      : l.cards.slice(0, 3).map(c => c.kana).join(' ');
-    const sub = isBridge ? `${l.pairs.length} pairs` : `${l.cards.length} characters`;
+      : l.cards.slice(0, isWords ? 2 : 3).map(c => c.kana).join(' ');
+    const sub = isBridge ? `${l.pairs.length} pairs` : isWords ? `${l.cards.length} words` : `${l.cards.length} characters`;
     html += `<button class="lesson" data-lesson="${l.id}" ${unlocked ? '' : 'disabled'}>
       <span class="glyphs">${glyphs}</span>
-      <span class="meta"><span class="name">${l.title}</span><span class="sub">${sub}</span></span>
+      <span class="meta"><span class="name">${l.title}</span><span class="sub">${sub}${l.jlpt ? ` · <span class="jlpt-tag">${l.jlpt}</span>` : ''}</span></span>
       ${badge}
     </button>`;
   });
@@ -255,6 +256,16 @@ routes.home = function () {
   const rev = app.querySelector('[data-review]');
   if (rev) rev.addEventListener('click', () => go('review'));
 };
+
+/* ---------------- Answer helpers (kana sound vs word meaning) ----------------
+   For normal lessons the answer is the romaji; for words-mode lessons it's the
+   English meaning. answerOf/distractorsFor work off the card, so mixed SRS review
+   handles both. Answer text is always escaped into HTML attributes (a meaning may
+   contain a quote/apostrophe, which would otherwise break the attribute). */
+const isWord = card => card.meaning !== undefined;
+const answerOf = card => (isWord(card) ? card.meaning : card.romaji);
+const answerPool = card => (isWord(card) ? ALL_MEANINGS : ALL_ROMAJI);
+const distractorsFor = (card, n) => shuffle(answerPool(card).filter(a => a !== answerOf(card))).slice(0, n);
 
 /* ---------------- Flashcards ---------------- */
 routes.flash = function (lessonId) {
@@ -272,11 +283,12 @@ routes.flash = function (lessonId) {
         <div class="flashcard" id="fc">
           <div class="flip-inner">
             <div class="face front">
-              <div class="kana">${card.kana}</div>
-              <div class="hint">Tap to reveal the sound</div>
+              <div class="kana${isWord(card) ? ' word' : ''}">${card.kana}</div>
+              <div class="hint">${isWord(card) ? 'Tap to reveal the meaning' : 'Tap to reveal the sound'}</div>
             </div>
             <div class="face back">
-              <div class="romaji">${card.romaji}</div>
+              <div class="romaji${isWord(card) ? ' word' : ''}">${escapeHtml(answerOf(card))}</div>
+              ${isWord(card) ? `<div class="hint">${escapeHtml(card.romaji)}</div>` : ''}
               <button class="speak" id="speakBtn">🔊 Hear it</button>
             </div>
           </div>
@@ -316,10 +328,7 @@ routes.quiz = function (lessonId) {
     setHeader(`Multiple choice · ${lesson.title}`, true);
     let qi = 0, answered = false;
 
-    const buildOptions = card => {
-      const distractors = shuffle(ALL_ROMAJI.filter(r => r !== card.romaji)).slice(0, 3);
-      return shuffle([card.romaji, ...distractors]);
-    };
+    const buildOptions = card => shuffle([answerOf(card), ...distractorsFor(card, 3)]);
 
     function render() {
       const card = mcQuestions[qi];
@@ -330,11 +339,11 @@ routes.quiz = function (lessonId) {
           <div class="round-tag">Round 1 of 2 · Multiple choice</div>
           <div class="progress"><i style="width:${(qi / mcQuestions.length) * 100}%"></i></div>
           <div class="quiz-prompt">
-            <div class="kana">${card.kana}</div>
-            <div class="ask">Which sound is this?</div>
+            <div class="kana${isWord(card) ? ' word' : ''}">${card.kana}</div>
+            <div class="ask">${isWord(card) ? 'What does this mean?' : 'Which sound is this?'}</div>
           </div>
           <div class="options">
-            ${opts.map(o => `<button class="option" data-r="${o}">${o}</button>`).join('')}
+            ${opts.map(o => `<button class="option" data-r="${escapeHtml(o)}">${escapeHtml(o)}</button>`).join('')}
           </div>
           <div class="quiz-foot" id="foot">Question ${qi + 1} of ${mcQuestions.length}</div>
         </div>`;
@@ -345,15 +354,15 @@ routes.quiz = function (lessonId) {
     function choose(btn, card) {
       if (answered) return;
       answered = true;
-      const right = btn.dataset.r === card.romaji;
+      const right = btn.dataset.r === answerOf(card);
       if (right) mcCorrect++;
       srsUpdate(card, right);
       app.querySelectorAll('.option').forEach(b => {
         b.disabled = true;
-        if (b.dataset.r === card.romaji) b.classList.add('correct');
+        if (b.dataset.r === answerOf(card)) b.classList.add('correct');
         else if (b === btn) b.classList.add('wrong');
       });
-      document.getElementById('foot').textContent = right ? 'Correct!' : `It was “${card.romaji}”`;
+      document.getElementById('foot').textContent = right ? 'Correct!' : `It was “${answerOf(card)}”`;
       setTimeout(() => {
         qi++;
         if (qi < mcQuestions.length) render();
@@ -367,9 +376,10 @@ routes.quiz = function (lessonId) {
   function startMatch() {
     setHeader(`Matching · ${lesson.title}`, true);
     const pairs = lesson.cards;
-    const romajiOf = Object.fromEntries(pairs.map(c => [c.kana, c.romaji]));
+    const wmode = lesson.mode === 'words';
+    const romajiOf = Object.fromEntries(pairs.map(c => [c.kana, answerOf(c)]));
     const leftCol = shuffle(pairs.map(c => c.kana));
-    const rightCol = shuffle(pairs.map(c => c.romaji));
+    const rightCol = shuffle(pairs.map(answerOf));
     let selected = null;          // currently selected kana button
     let solved = 0;
     const erred = new Set();      // kana that had a wrong attempt (lose the point)
@@ -377,13 +387,13 @@ routes.quiz = function (lessonId) {
     app.innerHTML = `
       <div class="stage">
         <div class="round-tag">Round 2 of 2 · Matching</div>
-        <p class="match-hint">Tap a character, then tap its sound.</p>
-        <div class="match-grid">
+        <p class="match-hint">${wmode ? 'Tap a word, then tap its meaning.' : 'Tap a character, then tap its sound.'}</p>
+        <div class="match-grid${wmode ? ' words' : ''}">
           <div class="match-col">
-            ${leftCol.map(k => `<button class="match-item" data-kana="${k}">${k}</button>`).join('')}
+            ${leftCol.map(k => `<button class="match-item${wmode ? ' word' : ''}" data-kana="${escapeHtml(k)}">${escapeHtml(k)}</button>`).join('')}
           </div>
           <div class="match-col">
-            ${rightCol.map(r => `<button class="match-item" data-romaji="${r}">${r}</button>`).join('')}
+            ${rightCol.map(r => `<button class="match-item ans" data-romaji="${escapeHtml(r)}">${escapeHtml(r)}</button>`).join('')}
           </div>
         </div>
         <div class="quiz-foot" id="foot">0 of ${pairs.length} matched</div>
@@ -578,17 +588,16 @@ routes.review = function () {
   function render() {
     const card = queue[qi];
     answered = false;
-    const distractors = shuffle(ALL_ROMAJI.filter(r => r !== card.romaji)).slice(0, 3);
-    const opts = shuffle([card.romaji, ...distractors]);
+    const opts = shuffle([answerOf(card), ...distractorsFor(card, 3)]);
     app.innerHTML = `
       <div class="stage">
         <div class="progress"><i style="width:${(qi / queue.length) * 100}%"></i></div>
         <div class="quiz-prompt">
-          <div class="kana">${card.kana}</div>
-          <div class="ask">${card.script} · which sound?</div>
+          <div class="kana${isWord(card) ? ' word' : ''}">${card.kana}</div>
+          <div class="ask">${card.script} · ${isWord(card) ? 'meaning?' : 'which sound?'}</div>
         </div>
         <div class="options">
-          ${opts.map(o => `<button class="option" data-r="${o}">${o}</button>`).join('')}
+          ${opts.map(o => `<button class="option" data-r="${escapeHtml(o)}">${escapeHtml(o)}</button>`).join('')}
         </div>
         <div class="quiz-foot" id="foot">Card ${qi + 1} of ${queue.length}</div>
       </div>`;
@@ -599,15 +608,15 @@ routes.review = function () {
   function choose(btn, card) {
     if (answered) return;
     answered = true;
-    const right = btn.dataset.r === card.romaji;
+    const right = btn.dataset.r === answerOf(card);
     if (right) correct++;
     srsUpdate(card, right);
     app.querySelectorAll('.option').forEach(b => {
       b.disabled = true;
-      if (b.dataset.r === card.romaji) b.classList.add('correct');
+      if (b.dataset.r === answerOf(card)) b.classList.add('correct');
       else if (b === btn) b.classList.add('wrong');
     });
-    document.getElementById('foot').textContent = right ? 'Correct!' : `It was “${card.romaji}”`;
+    document.getElementById('foot').textContent = right ? 'Correct!' : `It was “${answerOf(card)}”`;
     setTimeout(() => { qi++; qi < queue.length ? render() : finish(); }, right ? 650 : 1150);
   }
 
