@@ -26,6 +26,20 @@ To install on a phone: open that URL in the browser and choose **Add to Home Scr
 - iOS supports PWAs but limits some features vs. native apps.
 - Content is the 46 basic gojūon kana per script (no dakuten/combos yet) — that's the deliberate v1 scope.
 
+## Standalone single-file build
+`standalone/Japanese Basics 1.html` is a single, dependency-free copy of the app
+(no service worker, no external files) — handy for opening straight from disk or
+sharing as one file. **It is generated — do not edit it by hand.** Rebuild it
+after changing any source file:
+
+```bash
+node build-standalone.js     # or: npm run build
+```
+
+`node build-standalone.js --check` (a.k.a. `npm run build:check`) verifies the
+committed file is in sync without writing — useful in CI or a pre-commit hook so
+the standalone can't silently drift from `app.js`/`kana.js`/`styles.css`.
+
 ## Files
 | File | Purpose |
 |------|---------|
@@ -36,3 +50,5 @@ To install on a phone: open that URL in the browser and choose **Add to Home Scr
 | `manifest.webmanifest` | PWA metadata |
 | `sw.js` | Service worker (offline caching) |
 | `icons/` | App icons |
+| `build-standalone.js` | Generates `standalone/` from the source files |
+| `standalone/` | Generated single-file build (do not edit by hand) |

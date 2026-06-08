@@ -1,0 +1,11 @@
+{
+  "name": "japanese-basics-1",
+  "version": "1.0.0",
+  "description": "Installable PWA for learning Japanese hiragana and katakana.",
+  "private": true,
+  "scripts": {
+    "build": "node build-standalone.js",
+    "build:check": "node build-standalone.js --check"
+  },
+  "license": "MIT"
+}
