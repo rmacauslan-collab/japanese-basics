@@ -228,6 +228,11 @@ routes.home = function () {
       <span style="font-size:1.6rem">↻</span></button>`;
   }
 
+  // Attribute each card to a single owning lesson (the first that teaches it) so a
+  // due card isn't counted twice when lessons share cards (e.g. build-1 reuses w-1).
+  const ownerOf = {};
+  LESSONS.forEach(l => (l.cards || []).forEach(c => { if (!(c.kana in ownerOf)) ownerOf[c.kana] = l.id; }));
+
   let currentScript = '';
   LESSONS.forEach((l, idx) => {
     if (l.script !== currentScript) {
@@ -238,7 +243,7 @@ routes.home = function () {
     const unlocked = isUnlocked(idx);
     const dueInLesson = l.cards.filter(c => {
       const s = state.srs[c.kana];
-      return s && s.due && s.due <= Date.now();
+      return s && s.due && s.due <= Date.now() && ownerOf[c.kana] === l.id;
     }).length;
 
     let badge = `<span class="badge">${unlocked ? 'Start' : '🔒'}</span>`;
