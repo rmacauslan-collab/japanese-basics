@@ -147,7 +147,9 @@ function srsUpdate(card, correct) {
 function dueCards() {
   const now = Date.now();
   const map = new Map(); // kana -> card
-  LESSONS.forEach(l => l.cards.forEach(c => map.set(c.kana, { ...c })));
+  // Carry the lesson's script onto each card — review mixes cards across lessons
+  // and shows card.script, which the raw card objects don't include.
+  LESSONS.forEach(l => l.cards.forEach(c => map.set(c.kana, { ...c, script: l.script })));
   return Object.entries(state.srs)
     .filter(([k, v]) => v.due && v.due <= now && map.has(k))
     .map(([k]) => map.get(k));
@@ -199,9 +201,18 @@ function setHeader(text, showBack) {
 
 /* ---------------- Router ---------------- */
 const routes = {};
+let routeGen = 0;   // bumped on every navigation; stale timers check against it
 function go(name, arg) {
+  routeGen++;
   window.scrollTo(0, 0);
   routes[name](arg);
+}
+// Schedule a screen transition that auto-cancels if the user has navigated away.
+// Without this, a pending quiz/review timer fires after you tap Back and clobbers
+// the new screen (and keeps the old quiz running in the background).
+function afterDelay(fn, ms) {
+  const gen = routeGen;
+  setTimeout(() => { if (gen === routeGen) fn(); }, ms);
 }
 backBtn.addEventListener('click', () => go('home'));
 
@@ -217,6 +228,11 @@ routes.home = function () {
       <span style="font-size:1.6rem">↻</span></button>`;
   }
 
+  // Attribute each card to a single owning lesson (the first that teaches it) so a
+  // due card isn't counted twice when lessons share cards (e.g. build-1 reuses w-1).
+  const ownerOf = {};
+  LESSONS.forEach(l => (l.cards || []).forEach(c => { if (!(c.kana in ownerOf)) ownerOf[c.kana] = l.id; }));
+
   let currentScript = '';
   LESSONS.forEach((l, idx) => {
     if (l.script !== currentScript) {
@@ -227,7 +243,7 @@ routes.home = function () {
     const unlocked = isUnlocked(idx);
     const dueInLesson = l.cards.filter(c => {
       const s = state.srs[c.kana];
-      return s && s.due && s.due <= Date.now();
+      return s && s.due && s.due <= Date.now() && ownerOf[c.kana] === l.id;
     }).length;
 
     let badge = `<span class="badge">${unlocked ? 'Start' : '🔒'}</span>`;
@@ -365,7 +381,7 @@ routes.quiz = function (lessonId) {
         else if (b === btn) b.classList.add('wrong');
       });
       document.getElementById('foot').textContent = right ? 'Correct!' : `It was “${answerOf(card)}”`;
-      setTimeout(() => {
+      afterDelay(() => {
         qi++;
         if (qi < mcQuestions.length) render();
         else startMatch();
@@ -427,7 +443,7 @@ routes.quiz = function (lessonId) {
         selected = null;
         solved++;
         document.getElementById('foot').textContent = `${solved} of ${pairs.length} matched`;
-        if (solved === pairs.length) setTimeout(finish, 550);
+        if (solved === pairs.length) afterDelay(finish, 550);
       } else {
         erred.add(kana);
         srsUpdate(card, false);
@@ -536,7 +552,7 @@ routes.bridge = function (lessonId) {
         document.getElementById('foot').textContent = `${solved} of ${batch.length} matched`;
         if (solved === batch.length) {
           bi++;
-          setTimeout(() => (bi < batches.length ? renderBatch() : finish()), 550);
+          afterDelay(() => (bi < batches.length ? renderBatch() : finish()), 550);
         }
       } else {
         erred.add(hira);
@@ -642,7 +658,7 @@ routes.build = function (lessonId) {
       answerEl.classList.add(right ? 'ok' : 'bad');
       footEl.textContent = right ? 'Correct!' : `It was ${card.kana}`;
       speak(card.kana);
-      setTimeout(() => { qi++; (qi < total ? render() : finish()); }, right ? 750 : 1500);
+      afterDelay(() => { qi++; (qi < total ? render() : finish()); }, right ? 750 : 1500);
     }
 
     tileBtns.forEach(b => b.addEventListener('click', () => {
@@ -725,7 +741,7 @@ routes.review = function () {
       else if (b === btn) b.classList.add('wrong');
     });
     document.getElementById('foot').textContent = right ? 'Correct!' : `It was “${answerOf(card)}”`;
-    setTimeout(() => { qi++; qi < queue.length ? render() : finish(); }, right ? 650 : 1150);
+    afterDelay(() => { qi++; qi < queue.length ? render() : finish(); }, right ? 650 : 1150);
   }
 
   function finish() {
