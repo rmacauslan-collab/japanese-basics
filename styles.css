@@ -63,6 +63,14 @@ main {
 
 /* ---------- Lesson list ---------- */
 .intro { color: var(--muted); margin: 4px 0 18px; font-size: .95rem; }
+.level-banner {
+  margin: 26px 2px 8px;
+  padding: 10px 14px;
+  background: linear-gradient(90deg, var(--brand), var(--brand-dark));
+  color: #fff; font-weight: 800; font-size: .98rem; letter-spacing: .01em;
+  border-radius: 12px;
+}
+#app > .level-banner:first-child { margin-top: 4px; }
 .section-label {
   font-size: .8rem; text-transform: uppercase; letter-spacing: .08em;
   color: var(--brand-dark); font-weight: 700; margin: 22px 4px 10px;

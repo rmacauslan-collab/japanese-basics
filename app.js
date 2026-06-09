@@ -233,8 +233,20 @@ routes.home = function () {
   const ownerOf = {};
   LESSONS.forEach(l => (l.cards || []).forEach(c => { if (!(c.kana in ownerOf)) ownerOf[c.kana] = l.id; }));
 
+  // Two-tier grouping: Level 1 is the writing system (kana, combos, bridges),
+  // Level 2 is vocabulary (words-mode + spell-the-word build). Derived from the
+  // lesson's existing fields so the data file needs no extra `level` tag.
+  const levelOf = l => (l.mode === 'words' || l.type === 'build') ? 2 : 1;
+  const levelLabel = { 1: 'Level 1 · Kana — the writing system', 2: 'Level 2 · Words & phrases' };
   let currentScript = '';
+  let currentLevel = null;
   LESSONS.forEach((l, idx) => {
+    const lv = levelOf(l);
+    if (lv !== currentLevel) {
+      currentLevel = lv;
+      currentScript = '';
+      html += `<div class="level-banner">${levelLabel[lv]}</div>`;
+    }
     if (l.script !== currentScript) {
       currentScript = l.script;
       html += `<div class="section-label">${l.script}</div>`;
