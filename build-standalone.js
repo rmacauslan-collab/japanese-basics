@@ -7,13 +7,14 @@
  * will drift from app.js/kana.js/styles.css. Re-run `node build-standalone.js`
  * (or `npm run build`) after changing any source file.
  *
- * Transforms applied to index.html (all required for a single file to work,
+ * Transforms applied to the entry HTML (all required for a single file to work,
  * since relative paths like icons/ and sw.js have nothing to resolve against):
  *   1. drop the external web manifest link
- *   2. inline the app icon as a base64 data URI (apple-touch-icon + favicon)
- *   3. inline styles.css into a <style> block
- *   4. inline kana.js and app.js into <script> blocks
- *   5. strip the service-worker registration (no sw.js beside the file)
+ *   2. drop the relative favicon link (the standalone gets its own inlined one)
+ *   3. inline the app icon as a base64 data URI (apple-touch-icon + favicon)
+ *   4. inline styles.css into a <style> block
+ *   5. inline kana.js and app.js into <script> blocks
+ *   6. strip the service-worker registration (no sw.js beside the file)
  */
 const fs = require('fs');
 const path = require('path');
@@ -28,12 +29,12 @@ const sub = (s, re, replacement, label) => {
   return s.replace(re, () => replacement);
 };
 
-let html = read('index.html');
+let html = read('Japanese Basics 1.html');
 const styles = read('styles.css');
 const kana = read('kana.js');
 let app = read('app.js');
 
-// 5) strip the service-worker registration block
+// strip the service-worker registration block
 app = sub(
   app,
   /\/\* -+ Service worker[\s\S]*?\n\}/,
@@ -45,16 +46,19 @@ const iconDataUri = 'data:image/png;base64,' + readB64('icons/icon-192.png');
 
 // 1) drop the external manifest
 html = sub(html, /[ \t]*<link rel="manifest"[^>]*>\n?/, '', 'manifest link');
-// 2) inline icons (apple-touch-icon + favicon) as data URIs
+// 2) drop the relative favicon link from the entry file (the standalone can't
+//    resolve icons/ next to itself; it gets its own inlined favicon below)
+html = sub(html, /[ \t]*<link rel="icon"[^>]*>\n?/, '', 'relative favicon link');
+// 3) inline icons (apple-touch-icon + favicon) as data URIs
 html = sub(
   html,
   /<link rel="apple-touch-icon"[^>]*>/,
   `<link rel="apple-touch-icon" href="${iconDataUri}" />\n  <link rel="icon" href="${iconDataUri}" />`,
   'apple-touch-icon link'
 );
-// 3) inline the stylesheet
+// 4) inline the stylesheet
 html = sub(html, /<link rel="stylesheet"[^>]*>/, `<style>\n${styles}\n  </style>`, 'stylesheet link');
-// 4) inline the scripts
+// 5) inline the scripts
 html = sub(html, /<script src="kana\.js"><\/script>/, `<script>\n${kana}\n</script>`, 'kana.js script tag');
 html = sub(html, /<script src="app\.js"><\/script>/, `<script>\n${app}\n</script>`, 'app.js script tag');
 

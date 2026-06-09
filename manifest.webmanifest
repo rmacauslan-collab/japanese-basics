@@ -2,7 +2,7 @@
   "name": "Japanese Basics 1",
   "short_name": "Japanese Basics 1",
   "description": "Learn hiragana and katakana with flashcards, quizzes, and spaced repetition.",
-  "start_url": "./index.html",
+  "start_url": "./Japanese%20Basics%201.html",
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait",
