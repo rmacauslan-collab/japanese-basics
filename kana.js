@@ -250,6 +250,39 @@ LESSONS.push(
   ]},
 );
 
+/* ---------------- Greetings & politeness (words mode) ----------------
+   "Survival Japanese" unit: casual vs formal greetings, plus polite
+   set-phrases. Register is noted in the meaning; a few textbook terms
+   that natives rarely use are flagged. */
+LESSONS.push(
+  { id: 'g-greet', script: 'Greetings & Politeness', jlpt: 'N5', mode: 'words', title: 'Greetings — formal & casual', cards: [
+    { kana: 'おはようございます', romaji: 'ohayō gozaimasu', meaning: 'good morning (formal)' },
+    { kana: 'こんにちは', romaji: 'konnichiwa', meaning: 'hello / good afternoon' },
+    { kana: 'こんばんは', romaji: 'konbanwa', meaning: 'good evening' },
+    { kana: 'おやすみなさい', romaji: 'oyasuminasai', meaning: 'good night (polite)' },
+    { kana: 'さようなら', romaji: 'sayōnara', meaning: 'goodbye (formal, rarely used casually)' },
+    { kana: 'おげんきですか', romaji: 'o-genki desu ka', meaning: 'how are you? (polite)' },
+    { kana: 'ひさしぶりです', romaji: 'hisashiburi desu', meaning: 'long time no see (polite)' },
+    { kana: 'おはよう', romaji: 'ohayō', meaning: 'morning (casual)' },
+    { kana: 'やあ', romaji: 'yā', meaning: 'hi / hey (casual)' },
+    { kana: 'げんき？', romaji: 'genki?', meaning: "how's it going? (casual)" },
+    { kana: 'ひさしぶり', romaji: 'hisashiburi', meaning: 'long time, no see (casual)' },
+    { kana: 'またね', romaji: 'mata ne', meaning: 'see you (casual)' },
+    { kana: 'じゃあね', romaji: 'jā ne', meaning: 'see ya (casual)' },
+    { kana: 'おやすみ', romaji: 'oyasumi', meaning: 'night (casual)' },
+    { kana: 'バイバイ', romaji: 'baibai', meaning: 'bye-bye (casual)' },
+  ]},
+  { id: 'g-polite', script: 'Greetings & Politeness', jlpt: 'N5', mode: 'words', title: 'Polite language', cards: [
+    { kana: 'ありがとうございます', romaji: 'arigatō gozaimasu', meaning: 'thank you (polite)' },
+    { kana: 'どういたしまして', romaji: 'dō itashimashite', meaning: "you're welcome (textbook — natives rarely say it)" },
+    { kana: 'すみません', romaji: 'sumimasen', meaning: 'excuse me / sorry' },
+    { kana: 'おねがいします', romaji: 'onegaishimasu', meaning: 'please' },
+    { kana: 'しつれいします', romaji: 'shitsurei shimasu', meaning: 'excuse me / pardon (formal)' },
+    { kana: 'だいじょうぶです', romaji: 'daijōbu desu', meaning: "it's all right / I'm fine" },
+    { kana: 'いらっしゃいませ', romaji: 'irasshaimase', meaning: 'welcome (said by shop staff, not you)' },
+  ]},
+);
+
 // Distinct word meanings, used to build distractors for words-mode quizzes.
 const ALL_MEANINGS = [...new Set(
   LESSONS.filter(l => l.mode === 'words').flatMap(l => l.cards.map(c => c.meaning))
