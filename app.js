@@ -419,12 +419,7 @@ routes.quiz = function (lessonId) {
         <div class="round-tag">Round 2 of 2 · Matching</div>
         <p class="match-hint">${wmode ? 'Tap a word, then tap its meaning.' : 'Tap a character, then tap its sound.'}</p>
         <div class="match-grid${wmode ? ' words' : ''}">
-          <div class="match-col">
-            ${leftCol.map(k => `<button class="match-item${wmode ? ' word' : ''}" data-kana="${escapeHtml(k)}">${escapeHtml(k)}</button>`).join('')}
-          </div>
-          <div class="match-col">
-            ${rightCol.map(r => `<button class="match-item ans" data-romaji="${escapeHtml(r)}">${escapeHtml(r)}</button>`).join('')}
-          </div>
+          ${leftCol.map((k, i) => `<button class="match-item${wmode ? ' word' : ''}" data-kana="${escapeHtml(k)}">${escapeHtml(k)}</button><button class="match-item ans" data-romaji="${escapeHtml(rightCol[i])}">${escapeHtml(rightCol[i])}</button>`).join('')}
         </div>
         <div class="quiz-foot" id="foot">0 of ${pairs.length} matched</div>
       </div>`;
