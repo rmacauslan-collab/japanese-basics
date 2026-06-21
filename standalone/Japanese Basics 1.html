@@ -574,6 +574,14 @@ const ALL_MEANINGS = [...new Set(
   LESSONS.filter(l => l.mode === 'words').flatMap(l => l.cards.map(c => c.meaning))
 )];
 
+/* ---------------- Build (spell-the-word) capstone ----------------
+   type:'build' — assemble each survival word from kana tiles. Reuses the
+   Survival Words cards so there's a single source of truth for the words. */
+LESSONS.push({
+  id: 'build-1', script: 'Spell It Out', jlpt: 'N5', type: 'build', title: 'Spell the word',
+  cards: LESSONS.find(l => l.id === 'w-1').cards,
+});
+
 
 </script>
   <script>
