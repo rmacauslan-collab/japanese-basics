@@ -75,6 +75,16 @@ main {
   font-size: .8rem; text-transform: uppercase; letter-spacing: .08em;
   color: var(--brand-dark); font-weight: 700; margin: 22px 4px 10px;
 }
+.branch-banner {
+  margin: 24px 2px 4px;
+  padding: 12px 14px;
+  background: var(--card);
+  border: 1px dashed var(--brand);
+  border-radius: 12px;
+  color: var(--muted);
+  font-size: .92rem; line-height: 1.45;
+}
+.branch-banner b { color: var(--brand-dark); }
 .lesson {
   display: flex; align-items: center; gap: 14px;
   background: var(--card); border: 1px solid var(--line);

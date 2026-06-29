@@ -113,11 +113,20 @@ const lessonIndex = id => LESSONS.findIndex(l => l.id === id);
 // Which route a lesson opens in: bridge matching, build (spell), or normal flashcards.
 const routeFor = l => (l.type === 'bridge' ? 'bridge' : l.type === 'build' ? 'build' : 'flash');
 
-// A lesson is unlocked if it's the first, or the previous lesson was passed.
+// Prereq graph: a lesson unlocks when every lesson listed in its `prereq`
+// has been passed. No prereq = always unlocked (the very first lesson). This
+// replaces the old "previous lesson in the list" rule so the path can branch
+// (after hiragana, both the katakana and vocab tracks list h-wa as prereq).
+const prereqsOf = l => (l && l.prereq) ? (Array.isArray(l.prereq) ? l.prereq : [l.prereq]) : [];
+const isPassed = id => !!(state.progress[id] && state.progress[id].passed);
 function isUnlocked(idx) {
-  if (idx === 0) return true;
-  const prev = LESSONS[idx - 1];
-  return !!(state.progress[prev.id] && state.progress[prev.id].passed);
+  const reqs = prereqsOf(LESSONS[idx]);
+  return reqs.every(isPassed);
+}
+// Lessons directly gated behind this one (its branch children). Used to pick the
+// "Next" button target after a lesson clears, and to detect the hiragana fork.
+function childrenOf(id) {
+  return LESSONS.filter(l => prereqsOf(l).includes(id));
 }
 
 /* ---------------- SRS (SM-2 lite) ---------------- */
@@ -233,19 +242,26 @@ routes.home = function () {
   const ownerOf = {};
   LESSONS.forEach(l => (l.cards || []).forEach(c => { if (!(c.kana in ownerOf)) ownerOf[c.kana] = l.id; }));
 
-  // Two-tier grouping: Level 1 is the writing system (kana, combos, bridges),
-  // Level 2 is vocabulary (words-mode + spell-the-word build). Derived from the
-  // lesson's existing fields so the data file needs no extra `level` tag.
-  const levelOf = l => (l.mode === 'words' || l.type === 'build') ? 2 : 1;
-  const levelLabel = { 1: 'Level 1 · Kana — the writing system', 2: 'Level 2 · Words & phrases' };
+  // Three-phase grouping driven by each lesson's `phase` (hiragana → the branch →
+  // katakana / vocab). A one-time branch banner is shown when the first post-hiragana
+  // phase begins, since finishing hiragana unlocks both tracks at once.
+  const phaseLabel = {
+    hiragana: 'Hiragana — start here',
+    katakana: 'Katakana & advanced kana',
+    vocab: 'Vocabulary & phrases',
+  };
   let currentScript = '';
-  let currentLevel = null;
+  let currentPhase = null;
+  let branchShown = false;
   LESSONS.forEach((l, idx) => {
-    const lv = levelOf(l);
-    if (lv !== currentLevel) {
-      currentLevel = lv;
+    if (l.phase !== currentPhase) {
+      if (currentPhase === 'hiragana' && !branchShown) {
+        branchShown = true;
+        html += `<div class="branch-banner">Hiragana done? Two paths open up — <b>Katakana</b> and <b>Vocabulary</b>. Do them in any order.</div>`;
+      }
+      currentPhase = l.phase;
       currentScript = '';
-      html += `<div class="level-banner">${levelLabel[lv]}</div>`;
+      html += `<div class="level-banner">${phaseLabel[l.phase]}</div>`;
     }
     if (l.script !== currentScript) {
       currentScript = l.script;
@@ -434,7 +450,7 @@ routes.quiz = function (lessonId) {
       clearSel();
       btn.classList.add('sel');
       selected = btn;
-      speak(btn.dataset.kana);
+      // (audio intentionally off in the matching round)
     }));
 
     app.querySelectorAll('[data-romaji]').forEach(btn => btn.addEventListener('click', () => {
@@ -471,8 +487,9 @@ routes.quiz = function (lessonId) {
     state.progress[lessonId] = { passed: passed || prev.passed, best: Math.max(prev.best || 0, score) };
     saveState();
 
-    const idx = lessonIndex(lessonId);
-    const next = LESSONS[idx + 1];
+    const kids = childrenOf(lessonId);
+    const next = kids.length === 1 ? kids[0] : null;
+    const branched = kids.length > 1;   // hiragana fork: katakana + vocab both open
     setHeader('Results', true);
     app.innerHTML = `
       <div class="result">
@@ -480,7 +497,8 @@ routes.quiz = function (lessonId) {
         <div class="score">${correct} / ${total} correct</div>
         <p class="subscore">Multiple choice ${mcCorrect}/${mcQuestions.length} · Matching ${matchCorrect}/${pairCount}</p>
         <p>${passed
-          ? (next ? 'Lesson cleared! The next lesson is unlocked.' : 'You cleared the final lesson — nicely done!')
+          ? (branched ? 'Hiragana complete! Both the Katakana and Vocabulary tracks are now unlocked — pick either one from the lessons screen.'
+            : next ? 'Lesson cleared! The next lesson is unlocked.' : 'You cleared the final lesson — nicely done!')
           : `You need ${Math.round(PASS_THRESHOLD * 100)}% across both rounds to advance. Review and try again.`}</p>
         <div class="actions">
           ${passed && next ? `<button class="btn primary" id="nextLesson">Next lesson →</button>` : ''}
@@ -540,7 +558,7 @@ routes.bridge = function (lessonId) {
       clearSel();
       btn.classList.add('sel');
       selected = btn;
-      speak(btn.dataset.hira);
+      // (audio intentionally off in the matching round)
     }));
 
     app.querySelectorAll('[data-kata]').forEach(btn => btn.addEventListener('click', () => {
@@ -579,8 +597,8 @@ routes.bridge = function (lessonId) {
     state.progress[lessonId] = { passed: passed || prev.passed, best: Math.max(prev.best || 0, score) };
     saveState();
 
-    const idx = lessonIndex(lessonId);
-    const next = LESSONS[idx + 1];
+    const kids = childrenOf(lessonId);
+    const next = kids.length === 1 ? kids[0] : null;
     setHeader('Results', true);
     app.innerHTML = `
       <div class="result">
@@ -685,8 +703,8 @@ routes.build = function (lessonId) {
     const prev = state.progress[lessonId] || { best: 0 };
     state.progress[lessonId] = { passed: passed || prev.passed, best: Math.max(prev.best || 0, score) };
     saveState();
-    const idx = lessonIndex(lessonId);
-    const next = LESSONS[idx + 1];
+    const kids = childrenOf(lessonId);
+    const next = kids.length === 1 ? kids[0] : null;
     setHeader('Results', true);
     app.innerHTML = `
       <div class="result">
