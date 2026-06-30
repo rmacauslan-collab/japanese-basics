@@ -1,4 +1,4 @@
-# Japanese Basics 1
+# Japanese Basics
 
 A small, installable Progressive Web App (PWA) for learning Japanese **hiragana** and **katakana**.
 
@@ -27,7 +27,7 @@ To install on a phone: open that URL in the browser and choose **Add to Home Scr
 - Content is the 46 basic gojūon kana per script (no dakuten/combos yet) — that's the deliberate v1 scope.
 
 ## Standalone single-file build
-`standalone/Japanese Basics 1.html` is a single, dependency-free copy of the app
+`standalone/Japanese Basics.html` is a single, dependency-free copy of the app
 (no service worker, no external files) — handy for opening straight from disk or
 sharing as one file. **It is generated — do not edit it by hand.** Rebuild it
 after changing any source file:

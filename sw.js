@@ -1,8 +1,8 @@
 /* Service worker: cache-first offline support for Kana Quest. */
-const CACHE = 'kana-quest-v3';
+const CACHE = 'kana-quest-v4';
 const ASSETS = [
   './',
-  './Japanese%20Basics%201.html',
+  './Japanese%20Basics.html',
   './styles.css',
   './kana.js',
   './app.js',
@@ -30,6 +30,6 @@ self.addEventListener('fetch', e => {
       const copy = res.clone();
       caches.open(CACHE).then(c => c.put(e.request, copy)).catch(() => {});
       return res;
-    }).catch(() => caches.match('./Japanese%20Basics%201.html')))
+    }).catch(() => caches.match('./Japanese%20Basics.html')))
   );
 });

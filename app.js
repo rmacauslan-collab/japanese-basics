@@ -227,7 +227,7 @@ backBtn.addEventListener('click', () => go('home'));
 
 /* ---------------- Home / lesson list ---------------- */
 routes.home = function () {
-  setHeader('Japanese Basics 1', false);
+  setHeader('Japanese Basics', false);
   const due = dueCards();
   let html = `<p class="intro">Learn hiragana &amp; katakana one row at a time. Study the flashcards, then pass the quiz to unlock the next lesson.</p>`;
 
@@ -789,7 +789,7 @@ function escapeHtml(s) {
 }
 
 routes.login = function () {
-  setHeader('Japanese Basics 1', false);
+  setHeader('Japanese Basics', false);
   accountBtn.classList.add('hidden');
   let mode = loadProfiles().length ? 'list' : 'create';
   let selected = null;
