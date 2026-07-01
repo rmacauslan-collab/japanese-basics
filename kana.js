@@ -36,7 +36,7 @@ const LESSONS = [
     { kana: 'こんにちは', romaji: 'konnichiwa', meaning: 'hello' },
   ]},
 
-  { id: 'h-sa', script: 'Hiragana', phase: 'hiragana', jlpt: 'N5', title: 'S row (sa–so)', prereq: 'v-basics1', cards: [
+  { id: 'h-sa', script: 'Hiragana', phase: 'hiragana', jlpt: 'N5', title: 'S row (sa–so)', prereq: 'h-ka', cards: [
     { kana: 'さ', romaji: 'sa' }, { kana: 'し', romaji: 'shi' }, { kana: 'す', romaji: 'su' },
     { kana: 'せ', romaji: 'se' }, { kana: 'そ', romaji: 'so' },
   ]},
@@ -56,7 +56,7 @@ const LESSONS = [
     { kana: 'おはよう', romaji: 'ohayō', meaning: 'good morning' },
   ]},
 
-  { id: 'h-ha', script: 'Hiragana', phase: 'hiragana', jlpt: 'N5', title: 'H row (ha–ho)', prereq: 'v-basics2', cards: [
+  { id: 'h-ha', script: 'Hiragana', phase: 'hiragana', jlpt: 'N5', title: 'H row (ha–ho)', prereq: 'h-na', cards: [
     { kana: 'は', romaji: 'ha' }, { kana: 'ひ', romaji: 'hi' }, { kana: 'ふ', romaji: 'fu' },
     { kana: 'へ', romaji: 'he' }, { kana: 'ほ', romaji: 'ho' },
   ]},
@@ -77,7 +77,7 @@ const LESSONS = [
     { kana: 'だいじょうぶ', romaji: 'daijōbu', meaning: "it's okay" },
   ]},
 
-  { id: 'h-ra', script: 'Hiragana', phase: 'hiragana', jlpt: 'N5', title: 'R row (ra–ro)', prereq: 'v-basics3', cards: [
+  { id: 'h-ra', script: 'Hiragana', phase: 'hiragana', jlpt: 'N5', title: 'R row (ra–ro)', prereq: 'h-ya', cards: [
     { kana: 'ら', romaji: 'ra' }, { kana: 'り', romaji: 'ri' }, { kana: 'る', romaji: 'ru' },
     { kana: 'れ', romaji: 're' }, { kana: 'ろ', romaji: 'ro' },
   ]},

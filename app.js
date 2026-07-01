@@ -226,10 +226,21 @@ function afterDelay(fn, ms) {
 backBtn.addEventListener('click', () => go('home'));
 
 /* ---------------- Home / lesson list ---------------- */
+// Per-profile record of which section dropdowns the user has opened/closed.
+const SECTIONS_KEY = id => 'kanaquest.sections.' + id;
+function loadOpenSections() {
+  if (!currentId) return {};
+  try { return JSON.parse(localStorage.getItem(SECTIONS_KEY(currentId))) || {}; } catch (e) { return {}; }
+}
+function saveOpenSections(map) {
+  if (!currentId) return;
+  try { localStorage.setItem(SECTIONS_KEY(currentId), JSON.stringify(map)); } catch (e) {}
+}
+
 routes.home = function () {
   setHeader('Japanese Basics', false);
   const due = dueCards();
-  let html = `<p class="intro">Learn hiragana &amp; katakana one row at a time. Study the flashcards, then pass the quiz to unlock the next lesson.</p>`;
+  let html = `<p class="intro">Tap a section to open its lessons. Study the flashcards, then pass the quiz to unlock the next lesson.</p>`;
 
   if (due.length) {
     html += `<button class="review-cta" data-review="1">
@@ -238,47 +249,45 @@ routes.home = function () {
   }
 
   // Attribute each card to a single owning lesson (the first that teaches it) so a
-  // due card isn't counted twice when lessons share cards (e.g. build-1 reuses w-1).
+  // due card isn't counted twice when lessons share cards.
   const ownerOf = {};
   LESSONS.forEach(l => (l.cards || []).forEach(c => { if (!(c.kana in ownerOf)) ownerOf[c.kana] = l.id; }));
+  const dueIn = l => l.cards.filter(c => {
+    const s = state.srs[c.kana];
+    return s && s.due && s.due <= Date.now() && ownerOf[c.kana] === l.id;
+  }).length;
 
-  // Three-phase grouping driven by each lesson's `phase` (hiragana → the branch →
-  // katakana / vocab). A one-time branch banner is shown when the first post-hiragana
-  // phase begins, since finishing hiragana unlocks both tracks at once.
+  // The learner's "current" lesson: first unlocked, not-yet-passed lesson in path order.
+  // The section holding it opens by default — until the user toggles sections themselves.
+  let currentLessonId = null;
+  for (let i = 0; i < LESSONS.length; i++) {
+    const p = state.progress[LESSONS[i].id];
+    if (isUnlocked(i) && !(p && p.passed)) { currentLessonId = LESSONS[i].id; break; }
+  }
+
+  // Group lessons into collapsible sections keyed by phase + script, in first-seen order.
+  const sections = [];
+  const byKey = {};
+  LESSONS.forEach((l, idx) => {
+    const key = l.phase + '|' + l.script;
+    if (!(key in byKey)) { byKey[key] = sections.length; sections.push({ id: key, phase: l.phase, script: l.script, lessons: [] }); }
+    sections[byKey[key]].lessons.push({ l, idx });
+  });
+
+  const openMap = loadOpenSections();
   const phaseLabel = {
     hiragana: 'Hiragana — start here',
     katakana: 'Katakana & advanced kana',
     vocab: 'Vocabulary & phrases',
   };
-  let currentScript = '';
-  let currentPhase = null;
-  let branchShown = false;
-  LESSONS.forEach((l, idx) => {
-    if (l.phase !== currentPhase) {
-      if (currentPhase === 'hiragana' && !branchShown) {
-        branchShown = true;
-        html += `<div class="branch-banner">Hiragana done? Two paths open up — <b>Katakana</b> and <b>Vocabulary</b>. Do them in any order.</div>`;
-      }
-      currentPhase = l.phase;
-      currentScript = '';
-      html += `<div class="level-banner">${phaseLabel[l.phase]}</div>`;
-    }
-    if (l.script !== currentScript) {
-      currentScript = l.script;
-      html += `<div class="section-label">${l.script}</div>`;
-    }
+
+  function lessonBtn({ l, idx }) {
     const prog = state.progress[l.id];
     const unlocked = isUnlocked(idx);
-    const dueInLesson = l.cards.filter(c => {
-      const s = state.srs[c.kana];
-      return s && s.due && s.due <= Date.now() && ownerOf[c.kana] === l.id;
-    }).length;
-
+    const d = dueIn(l);
     let badge = `<span class="badge">${unlocked ? 'Start' : '🔒'}</span>`;
     if (prog && prog.passed) {
-      badge = dueInLesson
-        ? `<span class="badge due">${dueInLesson} due</span>`
-        : `<span class="badge done">✓ ${Math.round(prog.best * 100)}%</span>`;
+      badge = d ? `<span class="badge due">${d} due</span>` : `<span class="badge done">✓ ${Math.round(prog.best * 100)}%</span>`;
     }
     const isBridge = l.type === 'bridge';
     const isWordy = l.mode === 'words' || l.type === 'build';
@@ -286,19 +295,65 @@ routes.home = function () {
       ? l.pairs.slice(0, 3).map(p => `${p.hira}${p.kata}`).join(' ')
       : l.cards.slice(0, isWordy ? 1 : 3).map(c => c.kana).join(' ');
     const sub = isBridge ? `${l.pairs.length} pairs` : isWordy ? `${l.cards.length} words` : `${l.cards.length} characters`;
-    html += `<button class="lesson" data-lesson="${l.id}" ${unlocked ? '' : 'disabled'}>
+    return `<button class="lesson" data-lesson="${l.id}" ${unlocked ? '' : 'disabled'}>
       <span class="glyphs">${glyphs}</span>
       <span class="meta"><span class="name">${l.title}</span><span class="sub">${sub}${l.jlpt ? ` · <span class="jlpt-tag">${l.jlpt}</span>` : ''}</span></span>
       ${badge}
     </button>`;
-  });
+  }
+
+  function sectionBlock(sec) {
+    const total = sec.lessons.length;
+    const passed = sec.lessons.filter(({ l }) => state.progress[l.id] && state.progress[l.id].passed).length;
+    const dueCount = sec.lessons.reduce((n, { l }) => n + dueIn(l), 0);
+    const hasCurrent = sec.lessons.some(({ l }) => l.id === currentLessonId);
+    const open = (sec.id in openMap) ? !!openMap[sec.id] : hasCurrent;
+    const meta = dueCount ? `${dueCount} due` : `${passed}/${total}${passed === total ? ' ✓' : ''}`;
+    return `<div class="section${open ? ' open' : ''}">
+      <button class="section-head" data-toggle="${escapeHtml(sec.id)}">
+        <span class="sec-chevron">▸</span>
+        <span class="sec-name">${escapeHtml(sec.script)}</span>
+        <span class="sec-meta">${meta}</span>
+      </button>
+      <div class="section-body">${sec.lessons.map(lessonBtn).join('')}</div>
+    </div>`;
+  }
+
+  const ofPhase = ph => sections.filter(s => s.phase === ph);
+
+  html += `<div class="level-banner">${phaseLabel.hiragana}</div>`;
+  html += ofPhase('hiragana').map(sectionBlock).join('');
+
+  html += `<div class="branch-banner">Hiragana done? Two paths open up — <b>Katakana</b> and <b>Vocabulary</b>. Do them in any order.</div>`;
+
+  html += `<div class="track-cols">
+    <section class="track-col">
+      <div class="level-banner col">${phaseLabel.katakana}</div>
+      ${ofPhase('katakana').map(sectionBlock).join('')}
+    </section>
+    <section class="track-col">
+      <div class="level-banner col">${phaseLabel.vocab}</div>
+      ${ofPhase('vocab').map(sectionBlock).join('')}
+    </section>
+  </div>`;
 
   app.innerHTML = html;
+
   app.querySelectorAll('[data-lesson]').forEach(el =>
     el.addEventListener('click', () => {
       const l = lessonById(el.dataset.lesson);
       go(routeFor(l), el.dataset.lesson);
     }));
+
+  app.querySelectorAll('[data-toggle]').forEach(btn => btn.addEventListener('click', () => {
+    const sec = btn.closest('.section');
+    const nowOpen = !sec.classList.contains('open');
+    sec.classList.toggle('open', nowOpen);
+    const map = loadOpenSections();
+    map[btn.dataset.toggle] = nowOpen;
+    saveOpenSections(map);
+  }));
+
   const rev = app.querySelector('[data-review]');
   if (rev) rev.addEventListener('click', () => go('review'));
 };

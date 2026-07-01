@@ -94,11 +94,37 @@ main {
 .lesson:disabled { opacity: .5; cursor: default; }
 .lesson .glyphs { font-size: 1.5rem; min-width: 84px; }
 .lesson .meta { flex: 1; }
-.lesson .meta .name { font-weight: 700; }
-.lesson .meta .sub { color: var(--muted); font-size: .82rem; }
+.lesson .meta .name { font-weight: 700; display: block; }
+.lesson .meta .sub { display: block; margin-top: 2px; color: var(--muted); font-size: .82rem; }
 .jlpt-tag {
   display: inline-block; background: #eef1f6; color: #4a5568;
   font-weight: 700; font-size: .72rem; padding: 1px 7px; border-radius: 999px;
+}
+
+/* ---------- Collapsible sections (dropdowns) ---------- */
+.section { margin-bottom: 8px; }
+.section-head {
+  display: flex; align-items: center; gap: 8px; width: 100%; text-align: left;
+  background: var(--card); border: 1px solid var(--line); border-radius: 12px;
+  padding: 12px 14px; cursor: pointer; box-shadow: var(--shadow);
+  font-weight: 700; color: var(--ink); font-size: .92rem;
+}
+.section-head .sec-name { flex: 1; }
+.section-head .sec-meta { color: var(--muted); font-weight: 600; font-size: .76rem; white-space: nowrap; }
+.section-head .sec-chevron { color: var(--brand); display: inline-block; transition: transform .18s; }
+.section.open .section-head .sec-chevron { transform: rotate(90deg); }
+.section-body { display: none; padding: 8px 0 2px 6px; }
+.section.open .section-body { display: block; }
+
+/* ---------- Branch: Katakana (left) + Vocabulary (right) side by side ---------- */
+.track-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items: start; }
+.track-col { min-width: 0; }
+.level-banner.col { font-size: .82rem; padding: 8px 11px; margin: 14px 0 8px; }
+.track-col .lesson { gap: 8px; padding: 10px 12px; }
+.track-col .lesson .glyphs { min-width: 0; font-size: 1.15rem; }
+.track-col .badge { font-size: .64rem; padding: 3px 6px; }
+@media (max-width: 360px) {
+  .track-cols { grid-template-columns: 1fr; }
 }
 
 /* ---------- Words mode (multi-character words + meanings need smaller type) ---------- */

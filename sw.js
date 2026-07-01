@@ -1,5 +1,5 @@
 /* Service worker: cache-first offline support for Kana Quest. */
-const CACHE = 'kana-quest-v4';
+const CACHE = 'kana-quest-v5';
 const ASSETS = [
   './',
   './Japanese%20Basics.html',
