@@ -14,7 +14,7 @@ All progress is saved locally in the browser (`localStorage`). No account, no se
 A PWA must be served over `http://` (not opened as a `file://`), because of the service worker.
 
 ```bash
-cd kana-quest
+cd japanese-basics
 python3 -m http.server 8000
 # then open http://localhost:8000
 ```

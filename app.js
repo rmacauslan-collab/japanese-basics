@@ -1,20 +1,59 @@
 /* ===========================================================
-   Kana Quest — core app
+   Japanese Basics — core app
    Modes: Flashcards (learn) -> Quiz (gates advancement) -> SRS review
    State persists in localStorage. Audio via Web Speech API.
+
+   Layout of this file:
+     Config & DOM refs · Helpers · Profiles · Per-profile state ·
+     Sound preference · Lesson graph · SRS · Audio · Answer helpers ·
+     Router · Shared quiz pieces · Screens (home, flashcards, quiz,
+     bridge, build, review, login, account) · Top-bar buttons ·
+     Service worker · Boot
    =========================================================== */
 
 'use strict';
 
+/* ---------------- Config & DOM refs ---------------- */
 const PASS_THRESHOLD = 0.8;   // % correct needed to clear a lesson
 const DAY = 24 * 60 * 60 * 1000;
+
+// localStorage keys. The "kanaquest" prefix predates the app's current name;
+// it must not change, or existing users would lose their saved progress.
 const PROFILES_KEY = 'kanaquest.profiles';
 const CURRENT_KEY = 'kanaquest.current';
 const LEGACY_KEY = 'kanaquest.v1';   // pre-profiles single store (for migration)
+const SOUND_KEY = 'kanaquest.sound';
+const progressKey = id => 'kanaquest.v1.' + id;
+const sectionsKey = id => 'kanaquest.sections.' + id;
 
 const app = document.getElementById('app');
 const titleEl = document.getElementById('title');
 const backBtn = document.getElementById('backBtn');
+const accountBtn = document.getElementById('accountBtn');
+const soundBtn = document.getElementById('soundBtn');
+const installBtn = document.getElementById('installBtn');
+
+/* ---------------- Helpers ---------------- */
+const shuffle = arr => arr.map(x => [Math.random(), x]).sort((a, b) => a[0] - b[0]).map(x => x[1]);
+
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+let toastTimer;
+function toast(msg) {
+  let el = document.querySelector('.toast');
+  if (!el) { el = document.createElement('div'); el.className = 'toast'; document.body.appendChild(el); }
+  el.textContent = msg;
+  requestAnimationFrame(() => el.classList.add('show'));
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('show'), 2200);
+}
+
+function setHeader(text, showBack) {
+  titleEl.textContent = text;
+  backBtn.classList.toggle('hidden', !showBack);
+}
 
 /* ---------------- Profiles (local, per-device) ----------------
    NOTE: this is NOT secure authentication. Profiles and their
@@ -23,7 +62,6 @@ const backBtn = document.getElementById('backBtn');
    people can share a device, keep separate progress, and switch
    users — not to protect data. Real accounts need a backend. */
 let currentId = null;
-const progressKey = id => 'kanaquest.v1.' + id;
 
 function loadProfiles() {
   try { return JSON.parse(localStorage.getItem(PROFILES_KEY)) || []; } catch (e) { return []; }
@@ -46,9 +84,10 @@ async function hashPassword(pw, salt) {
       return [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('');
     } catch (e) { /* fall through to weak hash */ }
   }
-  let h = 5381;
-  for (let i = 0; i < data.length; i++) h = ((h << 5) + h + data.charCodeAt(i)) >>> 0;
-  return 'x' + h.toString(16);
+  // djb2 fallback for browsers without SubtleCrypto
+  let hash = 5381;
+  for (let i = 0; i < data.length; i++) hash = ((hash << 5) + hash + data.charCodeAt(i)) >>> 0;
+  return 'x' + hash.toString(16);
 }
 
 async function createProfile(name, pw) {
@@ -70,19 +109,20 @@ async function createProfile(name, pw) {
 
 async function verifyPassword(profile, pw) {
   if (!profile.hash) return true;            // profile has no password
-  const h = await hashPassword(pw, profile.salt);
-  return h === profile.hash;
+  return (await hashPassword(pw, profile.salt)) === profile.hash;
 }
 
-/* ---------------- State (scoped to the active profile) ---------------- */
-let state = { progress: {}, srs: {} };
+/* ---------------- Per-profile state (progress + SRS) ---------------- */
+const emptyState = () => ({ progress: {}, srs: {} });
+let state = emptyState();
+
 function loadState() {
-  if (!currentId) return { progress: {}, srs: {} };
+  if (!currentId) return emptyState();
   try {
     const raw = localStorage.getItem(progressKey(currentId));
     if (raw) return JSON.parse(raw);
   } catch (e) { /* ignore corrupt store */ }
-  return { progress: {}, srs: {} };
+  return emptyState();
 }
 function saveState() {
   if (!currentId) return;
@@ -99,69 +139,62 @@ function activateProfile(id) {
 function logout() {
   currentId = null;
   try { localStorage.removeItem(CURRENT_KEY); } catch (e) {}
-  state = { progress: {}, srs: {} };
+  state = emptyState();
   updateAccountBtn();
   go('login');
 }
 
-// Sound on/off preference (persisted separately from progress).
+/* ---------------- Sound preference (persisted separately from progress) ---------------- */
 let soundOn = true;
-try { soundOn = localStorage.getItem('kanaquest.sound') !== 'off'; } catch (e) {}
+try { soundOn = localStorage.getItem(SOUND_KEY) !== 'off'; } catch (e) {}
 
+/* ---------------- Lesson graph (lookup, routing, unlocks) ---------------- */
 const lessonById = id => LESSONS.find(l => l.id === id);
-const lessonIndex = id => LESSONS.findIndex(l => l.id === id);
 // Which route a lesson opens in: bridge matching, build (spell), or normal flashcards.
 const routeFor = l => (l.type === 'bridge' ? 'bridge' : l.type === 'build' ? 'build' : 'flash');
 
 // Prereq graph: a lesson unlocks when every lesson listed in its `prereq`
-// has been passed. No prereq = always unlocked (the very first lesson). This
-// replaces the old "previous lesson in the list" rule so the path can branch
-// (after hiragana, both the katakana and vocab tracks list h-wa as prereq).
+// has been passed. No prereq = always unlocked (the very first lesson). The
+// path can branch: after hiragana, both the katakana and vocab tracks list
+// h-wa as prereq.
 const prereqsOf = l => (l && l.prereq) ? (Array.isArray(l.prereq) ? l.prereq : [l.prereq]) : [];
 const isPassed = id => !!(state.progress[id] && state.progress[id].passed);
-function isUnlocked(idx) {
-  const reqs = prereqsOf(LESSONS[idx]);
-  return reqs.every(isPassed);
-}
+const isUnlocked = idx => prereqsOf(LESSONS[idx]).every(isPassed);
 // Lessons directly gated behind this one (its branch children). Used to pick the
 // "Next" button target after a lesson clears, and to detect the hiragana fork.
-function childrenOf(id) {
-  return LESSONS.filter(l => prereqsOf(l).includes(id));
-}
+const childrenOf = id => LESSONS.filter(l => prereqsOf(l).includes(id));
 
-/* ---------------- SRS (SM-2 lite) ---------------- */
-function srsKey(card) { return card.kana; }
-
+/* ---------------- SRS (SM-2 lite) ----------------
+   state.srs is keyed by kana: { romaji, script, reps, interval, ease, lapses, due } */
 function srsUpdate(card, correct) {
-  const k = srsKey(card);
   const now = Date.now();
-  let c = state.srs[k] || { romaji: card.romaji, script: card.script, reps: 0, interval: 0, ease: 2.5, lapses: 0 };
+  const entry = state.srs[card.kana] || { romaji: card.romaji, script: card.script, reps: 0, interval: 0, ease: 2.5, lapses: 0 };
   if (correct) {
-    c.reps += 1;
-    if (c.reps === 1) c.interval = 1;
-    else if (c.reps === 2) c.interval = 3;
-    else c.interval = Math.round(c.interval * c.ease);
-    c.due = now + c.interval * DAY;
+    entry.reps += 1;
+    if (entry.reps === 1) entry.interval = 1;
+    else if (entry.reps === 2) entry.interval = 3;
+    else entry.interval = Math.round(entry.interval * entry.ease);
+    entry.due = now + entry.interval * DAY;
   } else {
-    c.reps = 0;
-    c.interval = 0;
-    c.lapses += 1;
-    c.ease = Math.max(1.3, c.ease - 0.2);
-    c.due = now + 5 * 60 * 1000; // resurface in ~5 min
+    entry.reps = 0;
+    entry.interval = 0;
+    entry.lapses += 1;
+    entry.ease = Math.max(1.3, entry.ease - 0.2);
+    entry.due = now + 5 * 60 * 1000; // resurface in ~5 min
   }
-  state.srs[k] = c;
+  state.srs[card.kana] = entry;
   saveState();
 }
 
 function dueCards() {
   const now = Date.now();
-  const map = new Map(); // kana -> card
+  const cardByKana = new Map();
   // Carry the lesson's script onto each card — review mixes cards across lessons
   // and shows card.script, which the raw card objects don't include.
-  LESSONS.forEach(l => l.cards.forEach(c => map.set(c.kana, { ...c, script: l.script })));
+  LESSONS.forEach(l => l.cards.forEach(c => cardByKana.set(c.kana, { ...c, script: l.script })));
   return Object.entries(state.srs)
-    .filter(([k, v]) => v.due && v.due <= now && map.has(k))
-    .map(([k]) => map.get(k));
+    .filter(([kana, entry]) => entry.due && entry.due <= now && cardByKana.has(kana))
+    .map(([kana]) => cardByKana.get(kana));
 }
 
 /* ---------------- Audio (Web Speech) ---------------- */
@@ -178,35 +211,24 @@ function speak(text) {
   if (!soundOn) return;
   if (!('speechSynthesis' in window)) { toast('Audio not supported on this device'); return; }
   speechSynthesis.cancel();
-  const u = new SpeechSynthesisUtterance(text);
-  u.lang = 'ja-JP';
-  if (jaVoice) u.voice = jaVoice;
-  u.rate = 0.85;
-  if (!jaVoice) {
-    // Some devices need a moment to populate voices; try once more.
-    pickVoice();
-    if (jaVoice) u.voice = jaVoice;
-  }
-  speechSynthesis.speak(u);
+  const utterance = new SpeechSynthesisUtterance(text);
+  utterance.lang = 'ja-JP';
+  utterance.rate = 0.85;
+  // Some devices need a moment to populate voices; try once more.
+  if (!jaVoice) pickVoice();
+  if (jaVoice) utterance.voice = jaVoice;
+  speechSynthesis.speak(utterance);
 }
 
-/* ---------------- Helpers ---------------- */
-const shuffle = arr => arr.map(x => [Math.random(), x]).sort((a, b) => a[0] - b[0]).map(x => x[1]);
-
-let toastTimer;
-function toast(msg) {
-  let t = document.querySelector('.toast');
-  if (!t) { t = document.createElement('div'); t.className = 'toast'; document.body.appendChild(t); }
-  t.textContent = msg;
-  requestAnimationFrame(() => t.classList.add('show'));
-  clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => t.classList.remove('show'), 2200);
-}
-
-function setHeader(text, showBack) {
-  titleEl.textContent = text;
-  backBtn.classList.toggle('hidden', !showBack);
-}
+/* ---------------- Answer helpers (kana sound vs word meaning) ----------------
+   For normal lessons the answer is the romaji; for words-mode lessons it's the
+   English meaning. answerOf/distractorsFor work off the card, so mixed SRS review
+   handles both. Answer text is always escaped into HTML attributes (a meaning may
+   contain a quote/apostrophe, which would otherwise break the attribute). */
+const isWord = card => card.meaning !== undefined;
+const answerOf = card => (isWord(card) ? card.meaning : card.romaji);
+const answerPool = card => (isWord(card) ? ALL_MEANINGS : ALL_ROMAJI);
+const distractorsFor = (card, n) => shuffle(answerPool(card).filter(a => a !== answerOf(card))).slice(0, n);
 
 /* ---------------- Router ---------------- */
 const routes = {};
@@ -225,17 +247,106 @@ function afterDelay(fn, ms) {
 }
 backBtn.addEventListener('click', () => go('home'));
 
-/* ---------------- Home / lesson list ---------------- */
+/* ---------------- Shared quiz pieces (multiple choice, matching, results) ---------------- */
+
+// Multiple choice: the right answer plus 3 distractors, shuffled.
+const buildOptions = card => shuffle([answerOf(card), ...distractorsFor(card, 3)]);
+const optionButtons = opts =>
+  opts.map(o => `<button class="option" data-r="${escapeHtml(o)}">${escapeHtml(o)}</button>`).join('');
+
+// Lock the option buttons and mark the right answer (and the wrong pick, if any).
+function revealOptions(chosen, card) {
+  app.querySelectorAll('.option').forEach(b => {
+    b.disabled = true;
+    if (b.dataset.r === answerOf(card)) b.classList.add('correct');
+    else if (b === chosen) b.classList.add('wrong');
+  });
+}
+
+// Matching board: tap a left tile (data-<leftAttr>), then its partner on the
+// right (data-<rightAttr>). A tile that had any wrong attempt loses its point.
+//   isPair(leftValue, rightValue)  -> is this the correct partner?
+//   onMatch(leftValue, firstTry)   -> called after a correct pair is locked in
+//   onMiss(leftValue)              -> called after a wrong attempt
+// (audio is intentionally off in matching rounds)
+function setupMatching(leftAttr, rightAttr, { isPair, onMatch, onMiss }) {
+  let selected = null;          // currently selected left tile
+  const erred = new Set();      // left values that had a wrong attempt
+
+  const clearSelection = () => {
+    app.querySelectorAll('.match-item.sel').forEach(b => b.classList.remove('sel'));
+    selected = null;
+  };
+
+  app.querySelectorAll(`[data-${leftAttr}]`).forEach(btn => btn.addEventListener('click', () => {
+    if (btn.classList.contains('matched')) return;
+    clearSelection();
+    btn.classList.add('sel');
+    selected = btn;
+  }));
+
+  app.querySelectorAll(`[data-${rightAttr}]`).forEach(btn => btn.addEventListener('click', () => {
+    if (btn.classList.contains('matched') || !selected) return;
+    const leftValue = selected.dataset[leftAttr];
+    if (isPair(leftValue, btn.dataset[rightAttr])) {
+      selected.classList.remove('sel');
+      selected.classList.add('matched');
+      btn.classList.add('matched');
+      selected = null;
+      onMatch(leftValue, !erred.has(leftValue));
+    } else {
+      erred.add(leftValue);
+      onMiss(leftValue);
+      const leftBtn = selected;
+      leftBtn.classList.add('miss'); btn.classList.add('miss');
+      setTimeout(() => { leftBtn.classList.remove('miss'); btn.classList.remove('miss'); }, 500);
+      clearSelection();
+    }
+  }));
+}
+
+// Save a finished lesson's score: keeps the best score, and a pass is never revoked.
+function recordResult(lessonId, score) {
+  const passed = score >= PASS_THRESHOLD;
+  const prev = state.progress[lessonId] || { best: 0 };
+  state.progress[lessonId] = { passed: passed || prev.passed, best: Math.max(prev.best || 0, score) };
+  saveState();
+  return passed;
+}
+
+// The one lesson this lesson unlocks, or null (none, or a fork into several).
+function nextLessonAfter(lessonId) {
+  const kids = childrenOf(lessonId);
+  return kids.length === 1 ? kids[0] : null;
+}
+
+const passNeeded = () => `You need ${Math.round(PASS_THRESHOLD * 100)}%`;
+
+// Wire the result screen's buttons (Next lesson, retry, back to lessons).
+function bindResultActions(lessonId, retryRoute, next, passed) {
+  if (passed && next) document.getElementById('nextLesson').addEventListener('click', () => go(routeFor(next), next.id));
+  document.getElementById('retry').addEventListener('click', () => go(retryRoute, lessonId));
+  document.getElementById('homeBtn').addEventListener('click', () => go('home'));
+}
+
+/* ================================================================
+   Screen: Home / lesson list
+   ================================================================ */
 // Per-profile record of which section dropdowns the user has opened/closed.
-const SECTIONS_KEY = id => 'kanaquest.sections.' + id;
 function loadOpenSections() {
   if (!currentId) return {};
-  try { return JSON.parse(localStorage.getItem(SECTIONS_KEY(currentId))) || {}; } catch (e) { return {}; }
+  try { return JSON.parse(localStorage.getItem(sectionsKey(currentId))) || {}; } catch (e) { return {}; }
 }
 function saveOpenSections(map) {
   if (!currentId) return;
-  try { localStorage.setItem(SECTIONS_KEY(currentId), JSON.stringify(map)); } catch (e) {}
+  try { localStorage.setItem(sectionsKey(currentId), JSON.stringify(map)); } catch (e) {}
 }
+
+const PHASE_LABEL = {
+  hiragana: 'Hiragana — start here',
+  katakana: 'Katakana & advanced kana',
+  vocab: 'Vocabulary & phrases',
+};
 
 routes.home = function () {
   setHeader('Japanese Basics', false);
@@ -259,35 +370,30 @@ routes.home = function () {
 
   // The learner's "current" lesson: first unlocked, not-yet-passed lesson in path order.
   // The section holding it opens by default — until the user toggles sections themselves.
-  let currentLessonId = null;
-  for (let i = 0; i < LESSONS.length; i++) {
-    const p = state.progress[LESSONS[i].id];
-    if (isUnlocked(i) && !(p && p.passed)) { currentLessonId = LESSONS[i].id; break; }
-  }
+  const currentIdx = LESSONS.findIndex((l, i) => isUnlocked(i) && !isPassed(l.id));
+  const currentLessonId = currentIdx >= 0 ? LESSONS[currentIdx].id : null;
 
   // Group lessons into collapsible sections keyed by phase + script, in first-seen order.
   const sections = [];
-  const byKey = {};
+  const sectionIndexByKey = {};
   LESSONS.forEach((l, idx) => {
     const key = l.phase + '|' + l.script;
-    if (!(key in byKey)) { byKey[key] = sections.length; sections.push({ id: key, phase: l.phase, script: l.script, lessons: [] }); }
-    sections[byKey[key]].lessons.push({ l, idx });
+    if (!(key in sectionIndexByKey)) {
+      sectionIndexByKey[key] = sections.length;
+      sections.push({ id: key, phase: l.phase, script: l.script, lessons: [] });
+    }
+    sections[sectionIndexByKey[key]].lessons.push({ l, idx });
   });
 
   const openMap = loadOpenSections();
-  const phaseLabel = {
-    hiragana: 'Hiragana — start here',
-    katakana: 'Katakana & advanced kana',
-    vocab: 'Vocabulary & phrases',
-  };
 
   function lessonBtn({ l, idx }) {
     const prog = state.progress[l.id];
     const unlocked = isUnlocked(idx);
-    const d = dueIn(l);
+    const dueCount = dueIn(l);
     let badge = `<span class="badge">${unlocked ? 'Start' : '🔒'}</span>`;
     if (prog && prog.passed) {
-      badge = d ? `<span class="badge due">${d} due</span>` : `<span class="badge done">✓ ${Math.round(prog.best * 100)}%</span>`;
+      badge = dueCount ? `<span class="badge due">${dueCount} due</span>` : `<span class="badge done">✓ ${Math.round(prog.best * 100)}%</span>`;
     }
     const isBridge = l.type === 'bridge';
     const isWordy = l.mode === 'words' || l.type === 'build';
@@ -304,7 +410,7 @@ routes.home = function () {
 
   function sectionBlock(sec) {
     const total = sec.lessons.length;
-    const passed = sec.lessons.filter(({ l }) => state.progress[l.id] && state.progress[l.id].passed).length;
+    const passed = sec.lessons.filter(({ l }) => isPassed(l.id)).length;
     const dueCount = sec.lessons.reduce((n, { l }) => n + dueIn(l), 0);
     const hasCurrent = sec.lessons.some(({ l }) => l.id === currentLessonId);
     const open = (sec.id in openMap) ? !!openMap[sec.id] : hasCurrent;
@@ -319,31 +425,28 @@ routes.home = function () {
     </div>`;
   }
 
-  const ofPhase = ph => sections.filter(s => s.phase === ph);
+  const sectionsOfPhase = phase => sections.filter(s => s.phase === phase).map(sectionBlock).join('');
 
-  html += `<div class="level-banner">${phaseLabel.hiragana}</div>`;
-  html += ofPhase('hiragana').map(sectionBlock).join('');
+  html += `<div class="level-banner">${PHASE_LABEL.hiragana}</div>`;
+  html += sectionsOfPhase('hiragana');
 
   html += `<div class="branch-banner">Hiragana done? Two paths open up — <b>Katakana</b> and <b>Vocabulary</b>. Do them in any order.</div>`;
 
   html += `<div class="track-cols">
     <section class="track-col">
-      <div class="level-banner col">${phaseLabel.katakana}</div>
-      ${ofPhase('katakana').map(sectionBlock).join('')}
+      <div class="level-banner col">${PHASE_LABEL.katakana}</div>
+      ${sectionsOfPhase('katakana')}
     </section>
     <section class="track-col">
-      <div class="level-banner col">${phaseLabel.vocab}</div>
-      ${ofPhase('vocab').map(sectionBlock).join('')}
+      <div class="level-banner col">${PHASE_LABEL.vocab}</div>
+      ${sectionsOfPhase('vocab')}
     </section>
   </div>`;
 
   app.innerHTML = html;
 
   app.querySelectorAll('[data-lesson]').forEach(el =>
-    el.addEventListener('click', () => {
-      const l = lessonById(el.dataset.lesson);
-      go(routeFor(l), el.dataset.lesson);
-    }));
+    el.addEventListener('click', () => go(routeFor(lessonById(el.dataset.lesson)), el.dataset.lesson)));
 
   app.querySelectorAll('[data-toggle]').forEach(btn => btn.addEventListener('click', () => {
     const sec = btn.closest('.section');
@@ -354,49 +457,43 @@ routes.home = function () {
     saveOpenSections(map);
   }));
 
-  const rev = app.querySelector('[data-review]');
-  if (rev) rev.addEventListener('click', () => go('review'));
+  const reviewBtn = app.querySelector('[data-review]');
+  if (reviewBtn) reviewBtn.addEventListener('click', () => go('review'));
 };
 
-/* ---------------- Answer helpers (kana sound vs word meaning) ----------------
-   For normal lessons the answer is the romaji; for words-mode lessons it's the
-   English meaning. answerOf/distractorsFor work off the card, so mixed SRS review
-   handles both. Answer text is always escaped into HTML attributes (a meaning may
-   contain a quote/apostrophe, which would otherwise break the attribute). */
-const isWord = card => card.meaning !== undefined;
-const answerOf = card => (isWord(card) ? card.meaning : card.romaji);
-const answerPool = card => (isWord(card) ? ALL_MEANINGS : ALL_ROMAJI);
-const distractorsFor = (card, n) => shuffle(answerPool(card).filter(a => a !== answerOf(card))).slice(0, n);
-
-/* ---------------- Flashcards ---------------- */
+/* ================================================================
+   Screen: Flashcards
+   ================================================================ */
 routes.flash = function (lessonId) {
   const lesson = lessonById(lessonId);
   setHeader(`${lesson.script}: ${lesson.title}`, true);
-  let i = 0;
+  const last = lesson.cards.length - 1;
+  let cardIdx = 0;
   let flipped = false;
 
   function render() {
-    const card = lesson.cards[i];
+    const card = lesson.cards[cardIdx];
+    const word = isWord(card);
     flipped = false;
     app.innerHTML = `
       <div class="stage">
-        <div class="progress"><i style="width:${(i / lesson.cards.length) * 100}%"></i></div>
+        <div class="progress"><i style="width:${(cardIdx / lesson.cards.length) * 100}%"></i></div>
         <div class="flashcard" id="fc">
           <div class="flip-inner">
             <div class="face front">
-              <div class="kana${isWord(card) ? ' word' : ''}">${card.kana}</div>
-              <div class="hint">${isWord(card) ? 'Tap to reveal the meaning' : 'Tap to reveal the sound'}</div>
+              <div class="kana${word ? ' word' : ''}">${card.kana}</div>
+              <div class="hint">${word ? 'Tap to reveal the meaning' : 'Tap to reveal the sound'}</div>
             </div>
             <div class="face back">
-              <div class="romaji${isWord(card) ? ' word' : ''}">${escapeHtml(answerOf(card))}</div>
-              ${isWord(card) ? `<div class="hint">${escapeHtml(card.romaji)}</div>` : ''}
+              <div class="romaji${word ? ' word' : ''}">${escapeHtml(answerOf(card))}</div>
+              ${word ? `<div class="hint">${escapeHtml(card.romaji)}</div>` : ''}
               <button class="speak" id="speakBtn">🔊 Hear it</button>
             </div>
           </div>
         </div>
         <div class="controls">
           <button class="btn ghost" id="prevBtn">Prev</button>
-          <button class="btn primary" id="nextBtn">${i === lesson.cards.length - 1 ? 'Start quiz →' : 'Next'}</button>
+          <button class="btn primary" id="nextBtn">${cardIdx === last ? 'Start quiz →' : 'Next'}</button>
         </div>
       </div>`;
 
@@ -407,16 +504,18 @@ routes.flash = function (lessonId) {
       if (flipped) speak(card.kana);
     });
     document.getElementById('speakBtn').addEventListener('click', e => { e.stopPropagation(); speak(card.kana); });
-    document.getElementById('prevBtn').addEventListener('click', () => { if (i > 0) { i--; render(); } });
+    document.getElementById('prevBtn').addEventListener('click', () => { if (cardIdx > 0) { cardIdx--; render(); } });
     document.getElementById('nextBtn').addEventListener('click', () => {
-      if (i === lesson.cards.length - 1) go('quiz', lessonId);
-      else { i++; render(); }
+      if (cardIdx === last) go('quiz', lessonId);
+      else { cardIdx++; render(); }
     });
   }
   render();
 };
 
-/* ---------------- Quiz: Round 1 (multiple choice) + Round 2 (matching) ---------------- */
+/* ================================================================
+   Screen: Quiz — Round 1 (multiple choice) + Round 2 (matching)
+   ================================================================ */
 routes.quiz = function (lessonId) {
   const lesson = lessonById(lessonId);
   const mcQuestions = shuffle(lesson.cards);
@@ -427,26 +526,24 @@ routes.quiz = function (lessonId) {
   /* ----- Round 1: multiple choice ----- */
   function startMC() {
     setHeader(`Multiple choice · ${lesson.title}`, true);
-    let qi = 0, answered = false;
-
-    const buildOptions = card => shuffle([answerOf(card), ...distractorsFor(card, 3)]);
+    let qIdx = 0, answered = false;
 
     function render() {
-      const card = mcQuestions[qi];
+      const card = mcQuestions[qIdx];
       answered = false;
       const opts = buildOptions(card);
       app.innerHTML = `
         <div class="stage">
           <div class="round-tag">Round 1 of 2 · Multiple choice</div>
-          <div class="progress"><i style="width:${(qi / mcQuestions.length) * 100}%"></i></div>
+          <div class="progress"><i style="width:${(qIdx / mcQuestions.length) * 100}%"></i></div>
           <div class="quiz-prompt">
             <div class="kana${isWord(card) ? ' word' : ''}">${card.kana}</div>
             <div class="ask">${isWord(card) ? 'What does this mean?' : 'Which sound is this?'}</div>
           </div>
           <div class="options">
-            ${opts.map(o => `<button class="option" data-r="${escapeHtml(o)}">${escapeHtml(o)}</button>`).join('')}
+            ${optionButtons(opts)}
           </div>
-          <div class="quiz-foot" id="foot">Question ${qi + 1} of ${mcQuestions.length}</div>
+          <div class="quiz-foot" id="foot">Question ${qIdx + 1} of ${mcQuestions.length}</div>
         </div>`;
       app.querySelectorAll('.option').forEach(btn => btn.addEventListener('click', () => choose(btn, card)));
       // (no auto audio in the multiple-choice round)
@@ -458,15 +555,11 @@ routes.quiz = function (lessonId) {
       const right = btn.dataset.r === answerOf(card);
       if (right) mcCorrect++;
       srsUpdate(card, right);
-      app.querySelectorAll('.option').forEach(b => {
-        b.disabled = true;
-        if (b.dataset.r === answerOf(card)) b.classList.add('correct');
-        else if (b === btn) b.classList.add('wrong');
-      });
+      revealOptions(btn, card);
       document.getElementById('foot').textContent = right ? 'Correct!' : `It was “${answerOf(card)}”`;
       afterDelay(() => {
-        qi++;
-        if (qi < mcQuestions.length) render();
+        qIdx++;
+        if (qIdx < mcQuestions.length) render();
         else startMatch();
       }, right ? 650 : 1150);
     }
@@ -476,72 +569,42 @@ routes.quiz = function (lessonId) {
   /* ----- Round 2: matching (tap a character, then tap its sound) ----- */
   function startMatch() {
     setHeader(`Matching · ${lesson.title}`, true);
-    const pairs = lesson.cards;
-    const wmode = lesson.mode === 'words';
-    const romajiOf = Object.fromEntries(pairs.map(c => [c.kana, answerOf(c)]));
-    const leftCol = shuffle(pairs.map(c => c.kana));
-    const rightCol = shuffle(pairs.map(answerOf));
-    let selected = null;          // currently selected kana button
+    const cards = lesson.cards;
+    const wordsMode = lesson.mode === 'words';
+    const answerByKana = Object.fromEntries(cards.map(c => [c.kana, answerOf(c)]));
+    const leftCol = shuffle(cards.map(c => c.kana));
+    const rightCol = shuffle(cards.map(answerOf));
     let solved = 0;
-    const erred = new Set();      // kana that had a wrong attempt (lose the point)
 
+    // One interleaved grid (left, right, left, right…) so paired tiles share row height.
     app.innerHTML = `
       <div class="stage">
         <div class="round-tag">Round 2 of 2 · Matching</div>
-        <p class="match-hint">${wmode ? 'Tap a word, then tap its meaning.' : 'Tap a character, then tap its sound.'}</p>
-        <div class="match-grid${wmode ? ' words' : ''}">
-          ${leftCol.map((k, i) => `<button class="match-item${wmode ? ' word' : ''}" data-kana="${escapeHtml(k)}">${escapeHtml(k)}</button><button class="match-item ans" data-romaji="${escapeHtml(rightCol[i])}">${escapeHtml(rightCol[i])}</button>`).join('')}
+        <p class="match-hint">${wordsMode ? 'Tap a word, then tap its meaning.' : 'Tap a character, then tap its sound.'}</p>
+        <div class="match-grid${wordsMode ? ' words' : ''}">
+          ${leftCol.map((k, i) => `<button class="match-item${wordsMode ? ' word' : ''}" data-kana="${escapeHtml(k)}">${escapeHtml(k)}</button><button class="match-item ans" data-romaji="${escapeHtml(rightCol[i])}">${escapeHtml(rightCol[i])}</button>`).join('')}
         </div>
-        <div class="quiz-foot" id="foot">0 of ${pairs.length} matched</div>
+        <div class="quiz-foot" id="foot">0 of ${cards.length} matched</div>
       </div>`;
 
-    const clearSel = () => {
-      app.querySelectorAll('.match-item.sel').forEach(b => b.classList.remove('sel'));
-      selected = null;
-    };
-
-    app.querySelectorAll('[data-kana]').forEach(btn => btn.addEventListener('click', () => {
-      if (btn.classList.contains('matched')) return;
-      clearSel();
-      btn.classList.add('sel');
-      selected = btn;
-      // (audio intentionally off in the matching round)
-    }));
-
-    app.querySelectorAll('[data-romaji]').forEach(btn => btn.addEventListener('click', () => {
-      if (btn.classList.contains('matched') || !selected) return;
-      const kana = selected.dataset.kana;
-      const card = pairs.find(c => c.kana === kana);
-      if (romajiOf[kana] === btn.dataset.romaji) {
-        selected.classList.remove('sel');
-        selected.classList.add('matched');
-        btn.classList.add('matched');
-        if (!erred.has(kana)) matchCorrect++;
-        srsUpdate(card, !erred.has(kana));
-        selected = null;
+    const cardOf = kana => cards.find(c => c.kana === kana);
+    setupMatching('kana', 'romaji', {
+      isPair: (kana, answer) => answerByKana[kana] === answer,
+      onMatch: (kana, firstTry) => {
+        if (firstTry) matchCorrect++;
+        srsUpdate(cardOf(kana), firstTry);
         solved++;
-        document.getElementById('foot').textContent = `${solved} of ${pairs.length} matched`;
-        if (solved === pairs.length) afterDelay(finish, 550);
-      } else {
-        erred.add(kana);
-        srsUpdate(card, false);
-        const a = selected, b = btn;
-        a.classList.add('miss'); b.classList.add('miss');
-        setTimeout(() => { a.classList.remove('miss'); b.classList.remove('miss'); }, 500);
-        clearSel();
-      }
-    }));
+        document.getElementById('foot').textContent = `${solved} of ${cards.length} matched`;
+        if (solved === cards.length) afterDelay(finish, 550);
+      },
+      onMiss: kana => srsUpdate(cardOf(kana), false),
+    });
   }
 
   /* ----- Combined result (both rounds gate advancement) ----- */
   function finish() {
     const correct = mcCorrect + matchCorrect;
-    const score = correct / total;
-    const passed = score >= PASS_THRESHOLD;
-    const prev = state.progress[lessonId] || { best: 0 };
-    state.progress[lessonId] = { passed: passed || prev.passed, best: Math.max(prev.best || 0, score) };
-    saveState();
-
+    const passed = recordResult(lessonId, correct / total);
     const kids = childrenOf(lessonId);
     const next = kids.length === 1 ? kids[0] : null;
     const branched = kids.length > 1;   // hiragana fork: katakana + vocab both open
@@ -554,43 +617,41 @@ routes.quiz = function (lessonId) {
         <p>${passed
           ? (branched ? 'Hiragana complete! Both the Katakana and Vocabulary tracks are now unlocked — pick either one from the lessons screen.'
             : next ? 'Lesson cleared! The next lesson is unlocked.' : 'You cleared the final lesson — nicely done!')
-          : `You need ${Math.round(PASS_THRESHOLD * 100)}% across both rounds to advance. Review and try again.`}</p>
+          : `${passNeeded()} across both rounds to advance. Review and try again.`}</p>
         <div class="actions">
           ${passed && next ? `<button class="btn primary" id="nextLesson">Next lesson →</button>` : ''}
           <button class="btn ${passed ? 'ghost' : 'primary'}" id="retry">${passed ? 'Practice again' : 'Try again'}</button>
           <button class="btn ghost" id="homeBtn">Back to lessons</button>
         </div>
       </div>`;
-    if (passed && next) document.getElementById('nextLesson').addEventListener('click', () => go(routeFor(next), next.id));
-    document.getElementById('retry').addEventListener('click', () => go('flash', lessonId));
-    document.getElementById('homeBtn').addEventListener('click', () => go('home'));
+    bindResultActions(lessonId, 'flash', next, passed);
   }
 
   startMC();
 };
 
-/* ---------------- Cross-script bridge (Hiragana ↔ Katakana matching) ---------------- */
+/* ================================================================
+   Screen: Cross-script bridge (Hiragana ↔ Katakana matching)
+   ================================================================ */
 routes.bridge = function (lessonId) {
   const lesson = lessonById(lessonId);
-  const BATCH = 5;
+  const BATCH_SIZE = 5;
   const batches = [];
-  for (let i = 0; i < lesson.pairs.length; i += BATCH) batches.push(lesson.pairs.slice(i, i + BATCH));
+  for (let i = 0; i < lesson.pairs.length; i += BATCH_SIZE) batches.push(lesson.pairs.slice(i, i + BATCH_SIZE));
   const totalPairs = lesson.pairs.length;
-  let correct = 0, bi = 0;
+  let correct = 0, batchIdx = 0;
 
   function renderBatch() {
-    const batch = batches[bi];
+    const batch = batches[batchIdx];
     setHeader(`Hira ↔ Kata · ${lesson.title}`, true);
     const left = shuffle(batch.map(p => p.hira));
     const right = shuffle(batch.map(p => p.kata));
-    const kataOf = Object.fromEntries(batch.map(p => [p.hira, p.kata]));
-    const pairOf = Object.fromEntries(batch.map(p => [p.hira, p]));
-    let selected = null, solved = 0;
-    const erred = new Set();
+    const pairByHira = Object.fromEntries(batch.map(p => [p.hira, p]));
+    let solved = 0;
 
     app.innerHTML = `
       <div class="stage">
-        <div class="round-tag">Batch ${bi + 1} of ${batches.length} · Match the scripts</div>
+        <div class="round-tag">Batch ${batchIdx + 1} of ${batches.length} · Match the scripts</div>
         <p class="match-hint">Tap a hiragana, then tap the matching katakana.</p>
         <div class="match-grid bridge">
           <div class="match-col">
@@ -603,57 +664,30 @@ routes.bridge = function (lessonId) {
         <div class="quiz-foot" id="foot">0 of ${batch.length} matched</div>
       </div>`;
 
-    const clearSel = () => {
-      app.querySelectorAll('.match-item.sel').forEach(b => b.classList.remove('sel'));
-      selected = null;
-    };
-
-    app.querySelectorAll('[data-hira]').forEach(btn => btn.addEventListener('click', () => {
-      if (btn.classList.contains('matched')) return;
-      clearSel();
-      btn.classList.add('sel');
-      selected = btn;
-      // (audio intentionally off in the matching round)
-    }));
-
-    app.querySelectorAll('[data-kata]').forEach(btn => btn.addEventListener('click', () => {
-      if (btn.classList.contains('matched') || !selected) return;
-      const hira = selected.dataset.hira;
-      const p = pairOf[hira];
-      if (kataOf[hira] === btn.dataset.kata) {
-        selected.classList.remove('sel');
-        selected.classList.add('matched');
-        btn.classList.add('matched');
-        if (!erred.has(hira)) correct++;
-        srsUpdate({ kana: p.hira, romaji: p.romaji, script: 'Hiragana' }, !erred.has(hira));
-        srsUpdate({ kana: p.kata, romaji: p.romaji, script: 'Katakana' }, !erred.has(hira));
-        selected = null;
+    // A bridge pair trains both scripts' SRS cards.
+    const hiraCard = pair => ({ kana: pair.hira, romaji: pair.romaji, script: 'Hiragana' });
+    const kataCard = pair => ({ kana: pair.kata, romaji: pair.romaji, script: 'Katakana' });
+    setupMatching('hira', 'kata', {
+      isPair: (hira, kata) => pairByHira[hira].kata === kata,
+      onMatch: (hira, firstTry) => {
+        const pair = pairByHira[hira];
+        if (firstTry) correct++;
+        srsUpdate(hiraCard(pair), firstTry);
+        srsUpdate(kataCard(pair), firstTry);
         solved++;
         document.getElementById('foot').textContent = `${solved} of ${batch.length} matched`;
         if (solved === batch.length) {
-          bi++;
-          afterDelay(() => (bi < batches.length ? renderBatch() : finish()), 550);
+          batchIdx++;
+          afterDelay(() => (batchIdx < batches.length ? renderBatch() : finish()), 550);
         }
-      } else {
-        erred.add(hira);
-        srsUpdate({ kana: p.hira, romaji: p.romaji, script: 'Hiragana' }, false);
-        const a = selected, b = btn;
-        a.classList.add('miss'); b.classList.add('miss');
-        setTimeout(() => { a.classList.remove('miss'); b.classList.remove('miss'); }, 500);
-        clearSel();
-      }
-    }));
+      },
+      onMiss: hira => srsUpdate(hiraCard(pairByHira[hira]), false),
+    });
   }
 
   function finish() {
-    const score = correct / totalPairs;
-    const passed = score >= PASS_THRESHOLD;
-    const prev = state.progress[lessonId] || { best: 0 };
-    state.progress[lessonId] = { passed: passed || prev.passed, best: Math.max(prev.best || 0, score) };
-    saveState();
-
-    const kids = childrenOf(lessonId);
-    const next = kids.length === 1 ? kids[0] : null;
+    const passed = recordResult(lessonId, correct / totalPairs);
+    const next = nextLessonAfter(lessonId);
     setHeader('Results', true);
     app.innerHTML = `
       <div class="result">
@@ -661,45 +695,46 @@ routes.bridge = function (lessonId) {
         <div class="score">${correct} / ${totalPairs} matched</div>
         <p>${passed
           ? (next ? 'Cleared! The next lesson is unlocked.' : 'You finished the final challenge — おめでとう!')
-          : `You need ${Math.round(PASS_THRESHOLD * 100)}% to advance. Try again.`}</p>
+          : `${passNeeded()} to advance. Try again.`}</p>
         <div class="actions">
           ${passed && next ? `<button class="btn primary" id="nextLesson">Next →</button>` : ''}
           <button class="btn ghost" id="retry">Try again</button>
           <button class="btn ghost" id="homeBtn">Back to lessons</button>
         </div>
       </div>`;
-    if (passed && next) document.getElementById('nextLesson').addEventListener('click', () => go(routeFor(next), next.id));
-    document.getElementById('retry').addEventListener('click', () => go('bridge', lessonId));
-    document.getElementById('homeBtn').addEventListener('click', () => go('home'));
+    bindResultActions(lessonId, 'bridge', next, passed);
   }
 
   renderBatch();
 };
 
-/* ---------------- Build: spell the word from kana tiles ---------------- */
+/* ================================================================
+   Screen: Build — spell the word from kana tiles
+   ================================================================ */
+// Small kana (ゃゅょ, っ, ー …) attach to the preceding character so combos
+// like じょ stay a single tile.
+const SMALL_KANA = new Set(['ゃ','ゅ','ょ','ぁ','ぃ','ぅ','ぇ','ぉ','っ','ャ','ュ','ョ','ァ','ィ','ゥ','ェ','ォ','ッ','ー']);
+function kanaUnits(word) {
+  const units = [];
+  for (const ch of word) {
+    if (SMALL_KANA.has(ch) && units.length) units[units.length - 1] += ch;
+    else units.push(ch);
+  }
+  return units;
+}
+
 routes.build = function (lessonId) {
   const lesson = lessonById(lessonId);
-  const queue = shuffle(lesson.cards.slice());
+  const queue = shuffle(lesson.cards);
   const total = queue.length;
-  let qi = 0, correct = 0;
+  let qIdx = 0, correct = 0;
 
-  // Split a word into kana "units": small kana (ゃゅょ, っ, ー …) attach to the
-  // preceding character so combos like じょ stay a single tile.
-  const SMALL = new Set(['ゃ','ゅ','ょ','ぁ','ぃ','ぅ','ぇ','ぉ','っ','ャ','ュ','ョ','ァ','ィ','ゥ','ェ','ォ','ッ','ー']);
-  const unitsOf = w => {
-    const u = [];
-    for (const ch of w) {
-      if (SMALL.has(ch) && u.length) u[u.length - 1] += ch;
-      else u.push(ch);
-    }
-    return u;
-  };
   // Distractor tiles are drawn from the kana the learner already knows.
   const baseKana = [...new Set(LESSONS.filter(l => !l.type && !l.mode).flatMap(l => l.cards.map(c => c.kana)))];
 
   function render() {
-    const card = queue[qi];
-    const target = unitsOf(card.kana);
+    const card = queue[qIdx];
+    const target = kanaUnits(card.kana);
     const distractors = shuffle(baseKana.filter(k => !target.includes(k))).slice(0, Math.min(3, Math.max(1, 7 - target.length)));
     const tiles = shuffle([...target, ...distractors]);
     let built = [];   // tile indices, in tap order
@@ -709,7 +744,7 @@ routes.build = function (lessonId) {
     app.innerHTML = `
       <div class="stage">
         <div class="round-tag">Spell it out</div>
-        <div class="progress"><i style="width:${(qi / total) * 100}%"></i></div>
+        <div class="progress"><i style="width:${(qIdx / total) * 100}%"></i></div>
         <div class="quiz-prompt">
           <div class="romaji word">${escapeHtml(card.meaning)}</div>
           <div class="ask">${escapeHtml(card.romaji)}</div>
@@ -719,26 +754,31 @@ routes.build = function (lessonId) {
           ${tiles.map((t, i) => `<button class="build-tile" data-i="${i}">${escapeHtml(t)}</button>`).join('')}
         </div>
         <div class="controls"><button class="btn ghost" id="clearBtn">Clear</button></div>
-        <div class="quiz-foot" id="foot">Word ${qi + 1} of ${total}</div>
+        <div class="quiz-foot" id="foot">Word ${qIdx + 1} of ${total}</div>
       </div>`;
 
     const answerEl = document.getElementById('answer');
     const footEl = document.getElementById('foot');
     const tileBtns = [...app.querySelectorAll('.build-tile')];
+    const spelled = () => built.map(i => tiles[i]).join('');
     const redraw = () => {
-      answerEl.textContent = built.map(i => tiles[i]).join('');
+      answerEl.textContent = spelled();
       tileBtns.forEach((b, i) => b.classList.toggle('used', built.includes(i)));
     };
 
     function check() {
       done = true;
-      const right = built.map(i => tiles[i]).join('') === card.kana;
+      const right = spelled() === card.kana;
       if (right) correct++;
       srsUpdate(card, right);
       answerEl.classList.add(right ? 'ok' : 'bad');
       footEl.textContent = right ? 'Correct!' : `It was ${card.kana}`;
       speak(card.kana);
-      afterDelay(() => { qi++; (qi < total ? render() : finish()); }, right ? 750 : 1500);
+      afterDelay(() => {
+        qIdx++;
+        if (qIdx < total) render();
+        else finish();
+      }, right ? 750 : 1500);
     }
 
     tileBtns.forEach(b => b.addEventListener('click', () => {
@@ -753,13 +793,8 @@ routes.build = function (lessonId) {
   }
 
   function finish() {
-    const score = correct / total;
-    const passed = score >= PASS_THRESHOLD;
-    const prev = state.progress[lessonId] || { best: 0 };
-    state.progress[lessonId] = { passed: passed || prev.passed, best: Math.max(prev.best || 0, score) };
-    saveState();
-    const kids = childrenOf(lessonId);
-    const next = kids.length === 1 ? kids[0] : null;
+    const passed = recordResult(lessonId, correct / total);
+    const next = nextLessonAfter(lessonId);
     setHeader('Results', true);
     app.innerHTML = `
       <div class="result">
@@ -767,43 +802,43 @@ routes.build = function (lessonId) {
         <div class="score">${correct} / ${total} spelled</div>
         <p>${passed
           ? (next ? 'Cleared! The next lesson is unlocked.' : 'You finished — おめでとう!')
-          : `You need ${Math.round(PASS_THRESHOLD * 100)}% to advance. Try again.`}</p>
+          : `${passNeeded()} to advance. Try again.`}</p>
         <div class="actions">
           ${passed && next ? `<button class="btn primary" id="nextLesson">Next →</button>` : ''}
           <button class="btn ghost" id="retry">Try again</button>
           <button class="btn ghost" id="homeBtn">Back to lessons</button>
         </div>
       </div>`;
-    if (passed && next) document.getElementById('nextLesson').addEventListener('click', () => go(routeFor(next), next.id));
-    document.getElementById('retry').addEventListener('click', () => go('build', lessonId));
-    document.getElementById('homeBtn').addEventListener('click', () => go('home'));
+    bindResultActions(lessonId, 'build', next, passed);
   }
 
   render();
 };
 
-/* ---------------- SRS review ---------------- */
+/* ================================================================
+   Screen: SRS review (due cards from every lesson)
+   ================================================================ */
 routes.review = function () {
   const queue = shuffle(dueCards());
   if (!queue.length) { toast('Nothing due right now'); go('home'); return; }
   setHeader('Review', true);
-  let qi = 0, correct = 0, answered = false;
+  let qIdx = 0, correct = 0, answered = false;
 
   function render() {
-    const card = queue[qi];
+    const card = queue[qIdx];
     answered = false;
-    const opts = shuffle([answerOf(card), ...distractorsFor(card, 3)]);
+    const opts = buildOptions(card);
     app.innerHTML = `
       <div class="stage">
-        <div class="progress"><i style="width:${(qi / queue.length) * 100}%"></i></div>
+        <div class="progress"><i style="width:${(qIdx / queue.length) * 100}%"></i></div>
         <div class="quiz-prompt">
           <div class="kana${isWord(card) ? ' word' : ''}">${card.kana}</div>
           <div class="ask">${card.script} · ${isWord(card) ? 'meaning?' : 'which sound?'}</div>
         </div>
         <div class="options">
-          ${opts.map(o => `<button class="option" data-r="${escapeHtml(o)}">${escapeHtml(o)}</button>`).join('')}
+          ${optionButtons(opts)}
         </div>
-        <div class="quiz-foot" id="foot">Card ${qi + 1} of ${queue.length}</div>
+        <div class="quiz-foot" id="foot">Card ${qIdx + 1} of ${queue.length}</div>
       </div>`;
     app.querySelectorAll('.option').forEach(btn => btn.addEventListener('click', () => choose(btn, card)));
     speak(card.kana);
@@ -815,13 +850,13 @@ routes.review = function () {
     const right = btn.dataset.r === answerOf(card);
     if (right) correct++;
     srsUpdate(card, right);
-    app.querySelectorAll('.option').forEach(b => {
-      b.disabled = true;
-      if (b.dataset.r === answerOf(card)) b.classList.add('correct');
-      else if (b === btn) b.classList.add('wrong');
-    });
+    revealOptions(btn, card);
     document.getElementById('foot').textContent = right ? 'Correct!' : `It was “${answerOf(card)}”`;
-    afterDelay(() => { qi++; qi < queue.length ? render() : finish(); }, right ? 650 : 1150);
+    afterDelay(() => {
+      qIdx++;
+      if (qIdx < queue.length) render();
+      else finish();
+    }, right ? 650 : 1150);
   }
 
   function finish() {
@@ -838,16 +873,15 @@ routes.review = function () {
   render();
 };
 
-/* ---------------- Login / profile picker ---------------- */
-function escapeHtml(s) {
-  return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-}
-
+/* ================================================================
+   Screen: Login / profile picker (list · password · create)
+   ================================================================ */
 routes.login = function () {
   setHeader('Japanese Basics', false);
   accountBtn.classList.add('hidden');
   let mode = loadProfiles().length ? 'list' : 'create';
-  let selected = null;
+  let selected = null;   // profile awaiting its password
+  const showMode = m => { mode = m; render(); };
 
   function render() {
     const profiles = loadProfiles();
@@ -867,11 +901,11 @@ routes.login = function () {
           <button class="btn ghost" id="newProfile">＋ New profile</button>
         </div>`;
       app.querySelectorAll('.profile').forEach(btn => btn.addEventListener('click', () => {
-        const p = getProfile(btn.dataset.id);
-        if (p.hash) { selected = p; mode = 'password'; render(); }
-        else activateProfile(p.id);
+        const profile = getProfile(btn.dataset.id);
+        if (profile.hash) { selected = profile; showMode('password'); }
+        else activateProfile(profile.id);
       }));
-      document.getElementById('newProfile').addEventListener('click', () => { mode = 'create'; render(); });
+      document.getElementById('newProfile').addEventListener('click', () => showMode('create'));
 
     } else if (mode === 'password') {
       app.innerHTML = `
@@ -885,7 +919,7 @@ routes.login = function () {
             <button class="btn ghost" type="button" id="back">Back</button>
           </form>
         </div>`;
-      document.getElementById('back').addEventListener('click', () => { mode = 'list'; render(); });
+      document.getElementById('back').addEventListener('click', () => showMode('list'));
       document.getElementById('pwForm').addEventListener('submit', async e => {
         e.preventDefault();
         const ok = await verifyPassword(selected, document.getElementById('pw').value);
@@ -908,7 +942,7 @@ routes.login = function () {
           <p class="auth-fine">Saved on this device only — this is not a secure account, so don't reuse an important password.</p>
         </div>`;
       const back = document.getElementById('back');
-      if (back) back.addEventListener('click', () => { mode = 'list'; render(); });
+      if (back) back.addEventListener('click', () => showMode('list'));
       document.getElementById('createForm').addEventListener('submit', async e => {
         e.preventDefault();
         const name = document.getElementById('name').value.trim();
@@ -916,22 +950,23 @@ routes.login = function () {
         const err = document.getElementById('err');
         if (!name) { err.textContent = 'Please enter a username.'; return; }
         if (nameTaken(name)) { err.textContent = 'That name is already taken on this device.'; return; }
-        const id = await createProfile(name, pw);
-        activateProfile(id);
+        activateProfile(await createProfile(name, pw));
       });
     }
   }
   render();
 };
 
-/* ---------------- Account / log out ---------------- */
+/* ================================================================
+   Screen: Account / log out
+   ================================================================ */
 routes.account = function () {
-  const p = getProfile(currentId);
+  const profile = getProfile(currentId);
   setHeader('Account', true);
   app.innerHTML = `
     <div class="account">
       <div class="acc-avatar">👤</div>
-      <div class="acc-name">${p ? escapeHtml(p.name) : ''}</div>
+      <div class="acc-name">${profile ? escapeHtml(profile.name) : ''}</div>
       <p class="acc-note">Your progress is saved on this device under this profile. Logging out keeps it — it'll be here next time you log in.</p>
       <div class="actions">
         <button class="btn primary" id="switchBtn">Log out / switch profile</button>
@@ -943,9 +978,8 @@ routes.account = function () {
   document.getElementById('homeBtn').addEventListener('click', () => go('home'));
 };
 
-/* ---------------- Install prompt ---------------- */
+/* ---------------- Top bar: install prompt ---------------- */
 let deferredPrompt = null;
-const installBtn = document.getElementById('installBtn');
 window.addEventListener('beforeinstallprompt', e => {
   e.preventDefault();
   deferredPrompt = e;
@@ -960,8 +994,7 @@ installBtn.addEventListener('click', async () => {
 });
 window.addEventListener('appinstalled', () => installBtn.classList.add('hidden'));
 
-/* ---------------- Sound on/off toggle ---------------- */
-const soundBtn = document.getElementById('soundBtn');
+/* ---------------- Top bar: sound on/off toggle ---------------- */
 function renderSoundBtn() {
   soundBtn.textContent = soundOn ? '🔊' : '🔇';
   soundBtn.setAttribute('aria-label', soundOn ? 'Sound on' : 'Sound off');
@@ -969,16 +1002,15 @@ function renderSoundBtn() {
 renderSoundBtn();
 soundBtn.addEventListener('click', () => {
   soundOn = !soundOn;
-  try { localStorage.setItem('kanaquest.sound', soundOn ? 'on' : 'off'); } catch (e) {}
+  try { localStorage.setItem(SOUND_KEY, soundOn ? 'on' : 'off'); } catch (e) {}
   if (!soundOn && 'speechSynthesis' in window) speechSynthesis.cancel();
   renderSoundBtn();
 });
 
-/* ---------------- Account button ---------------- */
-const accountBtn = document.getElementById('accountBtn');
+/* ---------------- Top bar: account button ---------------- */
 function updateAccountBtn() {
-  const p = currentId ? getProfile(currentId) : null;
-  if (p) { accountBtn.classList.remove('hidden'); accountBtn.title = p.name; }
+  const profile = currentId ? getProfile(currentId) : null;
+  if (profile) { accountBtn.classList.remove('hidden'); accountBtn.title = profile.name; }
   else accountBtn.classList.add('hidden');
 }
 accountBtn.addEventListener('click', () => go('account'));

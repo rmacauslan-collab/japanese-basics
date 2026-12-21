@@ -1,5 +1,7 @@
-/* Service worker: cache-first offline support for Kana Quest. */
-const CACHE = 'kana-quest-v5';
+/* Service worker: cache-first offline support for Japanese Basics.
+   Bump the version on every release so installed copies fetch the new files.
+   (The "kana-quest" prefix is the app's old name; harmless, so left as is.) */
+const CACHE = 'kana-quest-v6';
 const ASSETS = [
   './',
   './Japanese%20Basics.html',

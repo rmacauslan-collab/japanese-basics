@@ -1,3 +1,11 @@
+/* ===========================================================
+   Japanese Basics — styles (mobile-first, light theme only)
+   Sections: theme & base · top bar · shared pieces · home ·
+   words mode · flashcards · quiz · matching · build · results ·
+   login/profiles · account
+   =========================================================== */
+
+/* ---------- Theme & base ---------- */
 :root {
   --bg: #fff7f3;
   --card: #ffffff;
@@ -27,6 +35,17 @@ body {
   flex-direction: column;
 }
 
+main {
+  flex: 1;
+  width: 100%;
+  max-width: 560px;
+  margin: 0 auto;
+  padding: 18px 16px calc(28px + env(safe-area-inset-bottom));
+}
+
+.hidden { display: none !important; }
+
+/* ---------- Top bar ---------- */
 .topbar {
   position: sticky;
   top: 0;
@@ -51,29 +70,58 @@ body {
   border: none; border-radius: 999px;
   padding: 7px 14px; font-weight: 700; font-size: .85rem; cursor: pointer;
 }
-.hidden { display: none !important; }
 
-main {
-  flex: 1;
-  width: 100%;
-  max-width: 560px;
-  margin: 0 auto;
-  padding: 18px 16px calc(28px + env(safe-area-inset-bottom));
+/* ---------- Shared pieces (stage, progress bar, buttons, round tag, toast) ---------- */
+.stage { display: flex; flex-direction: column; align-items: center; }
+.progress {
+  width: 100%; height: 8px; background: #efe2dc;
+  border-radius: 999px; overflow: hidden; margin-bottom: 18px;
+}
+.progress > i { display: block; height: 100%; background: var(--brand); transition: width .25s; }
+
+.controls { display: flex; gap: 12px; width: 100%; }
+.btn {
+  flex: 1; border: none; border-radius: 14px; padding: 16px;
+  font-size: 1rem; font-weight: 700; cursor: pointer;
+}
+.btn.primary { background: var(--brand); color: #fff; }
+.btn.ghost { background: #f1ece9; color: var(--ink); }
+
+/* round indicator shown above each quiz round */
+.round-tag {
+  align-self: center; background: #f1ece9; color: var(--brand-dark);
+  font-size: .72rem; font-weight: 700; text-transform: uppercase; letter-spacing: .06em;
+  padding: 5px 12px; border-radius: 999px; margin-bottom: 14px;
 }
 
-/* ---------- Lesson list ---------- */
+.toast {
+  position: fixed; left: 50%; bottom: calc(20px + env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  background: #2b2b33; color: #fff; padding: 12px 18px; border-radius: 12px;
+  font-size: .9rem; box-shadow: var(--shadow); opacity: 0; transition: opacity .3s;
+  pointer-events: none; z-index: 50; max-width: 90%;
+}
+.toast.show { opacity: 1; }
+
+/* ---------- Home: lesson list ---------- */
 .intro { color: var(--muted); margin: 4px 0 18px; font-size: .95rem; }
+
+.review-cta {
+  display: flex; align-items: center; justify-content: space-between;
+  background: linear-gradient(135deg, var(--brand), var(--brand-dark));
+  color: #fff; border: none; border-radius: var(--radius);
+  padding: 16px 18px; margin-bottom: 14px; width: 100%;
+  box-shadow: var(--shadow); cursor: pointer; font-size: 1rem;
+}
+.review-cta b { font-size: 1.05rem; }
+.review-cta small { opacity: .9; display: block; }
+
 .level-banner {
   margin: 26px 2px 8px;
   padding: 10px 14px;
   background: linear-gradient(90deg, var(--brand), var(--brand-dark));
   color: #fff; font-weight: 800; font-size: .98rem; letter-spacing: .01em;
   border-radius: 12px;
-}
-#app > .level-banner:first-child { margin-top: 4px; }
-.section-label {
-  font-size: .8rem; text-transform: uppercase; letter-spacing: .08em;
-  color: var(--brand-dark); font-weight: 700; margin: 22px 4px 10px;
 }
 .branch-banner {
   margin: 24px 2px 4px;
@@ -85,6 +133,23 @@ main {
   font-size: .92rem; line-height: 1.45;
 }
 .branch-banner b { color: var(--brand-dark); }
+
+/* Collapsible sections (dropdowns) */
+.section { margin-bottom: 8px; }
+.section-head {
+  display: flex; align-items: center; gap: 8px; width: 100%; text-align: left;
+  background: var(--card); border: 1px solid var(--line); border-radius: 12px;
+  padding: 12px 14px; cursor: pointer; box-shadow: var(--shadow);
+  font-weight: 700; color: var(--ink); font-size: .92rem;
+}
+.section-head .sec-name { flex: 1; }
+.section-head .sec-meta { color: var(--muted); font-weight: 600; font-size: .76rem; white-space: nowrap; }
+.section-head .sec-chevron { color: var(--brand); display: inline-block; transition: transform .18s; }
+.section.open .section-head .sec-chevron { transform: rotate(90deg); }
+.section-body { display: none; padding: 8px 0 2px 6px; }
+.section.open .section-body { display: block; }
+
+/* Lesson buttons */
 .lesson {
   display: flex; align-items: center; gap: 14px;
   background: var(--card); border: 1px solid var(--line);
@@ -100,63 +165,33 @@ main {
   display: inline-block; background: #eef1f6; color: #4a5568;
   font-weight: 700; font-size: .72rem; padding: 1px 7px; border-radius: 999px;
 }
-
-/* ---------- Collapsible sections (dropdowns) ---------- */
-.section { margin-bottom: 8px; }
-.section-head {
-  display: flex; align-items: center; gap: 8px; width: 100%; text-align: left;
-  background: var(--card); border: 1px solid var(--line); border-radius: 12px;
-  padding: 12px 14px; cursor: pointer; box-shadow: var(--shadow);
-  font-weight: 700; color: var(--ink); font-size: .92rem;
+.badge {
+  font-size: .72rem; font-weight: 700; padding: 4px 9px; border-radius: 999px;
+  background: #f1ece9; color: var(--muted); white-space: nowrap;
 }
-.section-head .sec-name { flex: 1; }
-.section-head .sec-meta { color: var(--muted); font-weight: 600; font-size: .76rem; white-space: nowrap; }
-.section-head .sec-chevron { color: var(--brand); display: inline-block; transition: transform .18s; }
-.section.open .section-head .sec-chevron { transform: rotate(90deg); }
-.section-body { display: none; padding: 8px 0 2px 6px; }
-.section.open .section-body { display: block; }
+.badge.done { background: #e3f6ec; color: var(--good); }
+.badge.due  { background: #fdeef0; color: var(--brand-dark); }
 
-/* ---------- Branch: Katakana (left) + Vocabulary (right) side by side ---------- */
+/* Branch: Katakana (left) + Vocabulary (right) side by side */
 .track-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items: start; }
 .track-col { min-width: 0; }
 .level-banner.col { font-size: .82rem; padding: 8px 11px; margin: 14px 0 8px; }
 .track-col .lesson { gap: 8px; padding: 10px 12px; }
 .track-col .lesson .glyphs { min-width: 0; font-size: 1.15rem; }
 .track-col .badge { font-size: .64rem; padding: 3px 6px; }
-@media (max-width: 360px) {
+/* Stack the two tracks on phones: side by side they are too narrow below ~480px. */
+@media (max-width: 480px) {
   .track-cols { grid-template-columns: 1fr; }
 }
 
-/* ---------- Words mode (multi-character words + meanings need smaller type) ---------- */
-.kana.word { font-size: 2.6rem; line-height: 1.2; }
-.romaji.word { font-size: 1.6rem; }
+/* ---------- Words mode (multi-character words + meanings need smaller type) ----------
+   Scoped to .face / .quiz-prompt so these beat the single-kana sizes below. */
+.face .kana.word, .quiz-prompt .kana.word { font-size: 2.6rem; line-height: 1.2; }
+.face.back .romaji.word, .quiz-prompt .romaji.word { font-size: 1.6rem; }
 .match-grid.words .match-item { font-size: 1.05rem; padding: 14px 8px; }
 .match-grid.words .match-item.word { font-size: 1.35rem; }
-.badge {
-  font-size: .72rem; font-weight: 700; padding: 4px 9px; border-radius: 999px;
-  background: #f1ece9; color: var(--muted);
-}
-.badge.done { background: #e3f6ec; color: var(--good); }
-.badge.due  { background: #fdeef0; color: var(--brand-dark); }
-
-.review-cta {
-  display: flex; align-items: center; justify-content: space-between;
-  background: linear-gradient(135deg, var(--brand), var(--brand-dark));
-  color: #fff; border: none; border-radius: var(--radius);
-  padding: 16px 18px; margin-bottom: 14px; width: 100%;
-  box-shadow: var(--shadow); cursor: pointer; font-size: 1rem;
-}
-.review-cta b { font-size: 1.05rem; }
-.review-cta small { opacity: .9; display: block; }
 
 /* ---------- Flashcards ---------- */
-.stage { display: flex; flex-direction: column; align-items: center; }
-.progress {
-  width: 100%; height: 8px; background: #efe2dc;
-  border-radius: 999px; overflow: hidden; margin-bottom: 18px;
-}
-.progress > i { display: block; height: 100%; background: var(--brand); transition: width .25s; }
-
 .flashcard {
   width: 100%; aspect-ratio: 3 / 4; max-height: 56vh;
   perspective: 1200px; margin-bottom: 18px;
@@ -171,6 +206,7 @@ main {
   display: flex; flex-direction: column; align-items: center; justify-content: center;
   background: var(--card); border: 1px solid var(--line);
   border-radius: 24px; box-shadow: var(--shadow);
+  padding: 16px; text-align: center;   /* keep long words/meanings off the card edges */
 }
 .face .kana { font-size: 7rem; line-height: 1; }
 .face.back { transform: rotateY(180deg); }
@@ -181,15 +217,7 @@ main {
   padding: 9px 16px; font-size: .95rem; cursor: pointer; color: var(--ink);
 }
 
-.controls { display: flex; gap: 12px; width: 100%; }
-.btn {
-  flex: 1; border: none; border-radius: 14px; padding: 16px;
-  font-size: 1rem; font-weight: 700; cursor: pointer;
-}
-.btn.primary { background: var(--brand); color: #fff; }
-.btn.ghost { background: #f1ece9; color: var(--ink); }
-
-/* ---------- Quiz ---------- */
+/* ---------- Quiz: multiple choice (also used by review) ---------- */
 .quiz-prompt {
   background: var(--card); border: 1px solid var(--line); border-radius: 24px;
   box-shadow: var(--shadow); padding: 34px; text-align: center; margin-bottom: 18px;
@@ -202,15 +230,27 @@ main {
   padding: 20px; font-size: 1.3rem; font-weight: 700; cursor: pointer;
 }
 .option.correct { background: #e3f6ec; border-color: var(--good); color: var(--good); }
-.option.wrong   { background: #fdeceA; border-color: var(--bad); color: var(--bad); }
+.option.wrong   { background: #fdecea; border-color: var(--bad); color: var(--bad); }
 .option:disabled { cursor: default; }
 .quiz-foot { margin-top: 16px; min-height: 28px; text-align: center; font-weight: 600; }
 
-/* round indicator shown above each quiz round */
-.round-tag {
-  align-self: center; background: #f1ece9; color: var(--brand-dark);
-  font-size: .72rem; font-weight: 700; text-transform: uppercase; letter-spacing: .06em;
-  padding: 5px 12px; border-radius: 999px; margin-bottom: 14px;
+/* ---------- Matching (quiz round 2 + hiragana/katakana bridge) ---------- */
+.match-hint { color: var(--muted); text-align: center; margin: 0 0 16px; font-size: .95rem; }
+.match-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; width: 100%; }
+.match-col { display: flex; flex-direction: column; gap: 12px; }
+.match-item {
+  background: var(--card); border: 2px solid var(--line); border-radius: 16px;
+  min-height: 64px; display: flex; align-items: center; justify-content: center;
+  padding: 12px; font-weight: 700; font-size: 1.7rem; cursor: pointer;
+  transition: transform .08s, background .15s, border-color .15s;
+}
+.match-item.sel { border-color: var(--brand); background: #fdeef0; transform: scale(1.02); }
+.match-item.matched { background: #e3f6ec; border-color: var(--good); color: var(--good); cursor: default; opacity: .85; }
+.match-item.miss { border-color: var(--bad); background: #fdecea; color: var(--bad); animation: shake .3s; }
+@keyframes shake {
+  0%,100% { transform: translateX(0); }
+  25% { transform: translateX(-5px); }
+  75% { transform: translateX(5px); }
 }
 
 /* ---------- Build: spell the word ---------- */
@@ -229,26 +269,7 @@ main {
 }
 .build-tile.used { opacity: .25; pointer-events: none; }
 
-/* ---------- Matching round ---------- */
-.match-hint { color: var(--muted); text-align: center; margin: 0 0 16px; font-size: .95rem; }
-.match-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; width: 100%; }
-.match-col { display: flex; flex-direction: column; gap: 12px; }
-.match-item {
-  background: var(--card); border: 2px solid var(--line); border-radius: 16px;
-  min-height: 64px; display: flex; align-items: center; justify-content: center;
-  padding: 12px; font-weight: 700; font-size: 1.7rem; cursor: pointer;
-  transition: transform .08s, background .15s, border-color .15s;
-}
-.match-item.sel { border-color: var(--brand); background: #fdeef0; transform: scale(1.02); }
-.match-item.matched { background: #e3f6ec; border-color: var(--good); color: var(--good); cursor: default; opacity: .85; }
-.match-item.miss { border-color: var(--bad); background: #fdeceA; color: var(--bad); animation: shake .3s; }
-@keyframes shake {
-  0%,100% { transform: translateX(0); }
-  25% { transform: translateX(-5px); }
-  75% { transform: translateX(5px); }
-}
-
-/* ---------- Result ---------- */
+/* ---------- Results ---------- */
 .result { text-align: center; padding-top: 12px; }
 .result .big { font-size: 4rem; margin: 6px 0; }
 .result .score { font-size: 1.4rem; font-weight: 700; }
@@ -256,16 +277,7 @@ main {
 .result p { color: var(--muted); }
 .result .actions { display: flex; flex-direction: column; gap: 10px; margin-top: 20px; }
 
-.toast {
-  position: fixed; left: 50%; bottom: calc(20px + env(safe-area-inset-bottom));
-  transform: translateX(-50%);
-  background: #2b2b33; color: #fff; padding: 12px 18px; border-radius: 12px;
-  font-size: .9rem; box-shadow: var(--shadow); opacity: 0; transition: opacity .3s;
-  pointer-events: none; z-index: 50; max-width: 90%;
-}
-.toast.show { opacity: 1; }
-
-/* ---------- Auth / profiles ---------- */
+/* ---------- Login / profiles ---------- */
 .auth { padding-top: 14px; }
 .auth-title { font-size: 1.5rem; margin: 4px 0 6px; }
 .auth-note { color: var(--muted); margin: 0 0 18px; }
