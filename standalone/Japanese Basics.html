@@ -972,6 +972,14 @@ const childrenOf = id => LESSONS.filter(l => prereqsOf(l).includes(id));
    state.srs is keyed by kana: { romaji, script, reps, interval, ease, lapses, due } */
 function srsUpdate(card, correct) {
   const now = Date.now();
+  const existing = state.srs[card.kana];
+  // Only scheduled reviews move a card. A correct answer on a card that isn't due yet
+  // (round 2 of the same quiz, or retaking a lesson right away) must not stretch its
+  // interval, and a repeat miss while it is already queued to come back is one lapse, not two.
+  if (existing && existing.due > now) {
+    if (correct) return;
+    if (existing.reps === 0) return;
+  }
   const entry = state.srs[card.kana] || { romaji: card.romaji, script: card.script, reps: 0, interval: 0, ease: 2.5, lapses: 0 };
   if (correct) {
     entry.reps += 1;

@@ -1,7 +1,10 @@
 /* Service worker: cache-first offline support for Japanese Basics.
    Bump the version on every release so installed copies fetch the new files.
    (The "kana-quest" prefix is the app's old name; harmless, so left as is.) */
-const CACHE = 'kana-quest-v6';
+// Prefix is unique per app: caches are shared by every app on the same site,
+// so cleanup must only touch this app's own old caches.
+const PREFIX = 'kana-quest-';
+const CACHE = PREFIX + 'v7';
 const ASSETS = [
   './',
   './Japanese%20Basics.html',
@@ -20,7 +23,7 @@ self.addEventListener('install', e => {
 
 self.addEventListener('activate', e => {
   e.waitUntil(
-    caches.keys().then(keys => Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k))))
+    caches.keys().then(keys => Promise.all(keys.filter(k => k.startsWith(PREFIX) && k !== CACHE).map(k => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });
@@ -29,8 +32,10 @@ self.addEventListener('fetch', e => {
   if (e.request.method !== 'GET') return;
   e.respondWith(
     caches.match(e.request).then(hit => hit || fetch(e.request).then(res => {
-      const copy = res.clone();
-      caches.open(CACHE).then(c => c.put(e.request, copy)).catch(() => {});
+      if (res.ok) {   // never cache 404s/errors (they would stick forever)
+        const copy = res.clone();
+        caches.open(CACHE).then(c => c.put(e.request, copy)).catch(() => {});
+      }
       return res;
     }).catch(() => caches.match('./Japanese%20Basics.html')))
   );
